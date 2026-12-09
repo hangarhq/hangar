@@ -1,5 +1,7 @@
 # Hangar
 
+[![MCP Registry](https://img.shields.io/badge/MCP_Registry-io.github.hangarhq%2Fhangar-blue)](https://registry.modelcontextprotocol.io/v0/servers/io.github.hangarhq%2Fhangar/versions/latest)
+
 Disposable Linux microVMs for coding agents, with zero data retention.
 
 Hangar gives an AI agent (Claude Code, Cursor, anything that speaks MCP) its own machine to run code in. Each sandbox is a [Firecracker](https://firecracker-microvm.github.io/) microVM with its own kernel. When the VM is destroyed, nothing of what ran in it can be recovered, by us or by anyone holding the disks.

@@ -1,5 +1,7 @@
 # Hangar : micro VM souveraines
 
+[![MCP Registry](https://img.shields.io/badge/MCP_Registry-io.github.hangarhq%2Fhangar-blue)](https://registry.modelcontextprotocol.io/v0/servers/io.github.hangarhq%2Fhangar/versions/latest)
+
 English version: [README.md](README.md).
 
 Kit de démarrage pour faire tourner des micro VM Firecracker sur la machine locale (CPU uniquement, les GPU ne servent pas).
