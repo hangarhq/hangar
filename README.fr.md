@@ -1,6 +1,6 @@
 # Hangar : micro VM souveraines
 
-[![MCP Registry](https://img.shields.io/badge/MCP_Registry-io.github.hangarhq%2Fhangar-blue)](https://registry.modelcontextprotocol.io/v0/servers/io.github.hangarhq%2Fhangar/versions/latest)
+[![MCP Registry](https://img.shields.io/badge/MCP_Registry-io.github.hangarhq%2Fhangar-blue)](https://registry.modelcontextprotocol.io/v0/servers/io.github.hangarhq%2Fhangar/versions/latest) [![npm downloads](https://img.shields.io/npm/dm/@gethangar/mcp?label=npm%20downloads)](https://www.npmjs.com/package/@gethangar/mcp)
 
 English version: [README.md](README.md).
 
