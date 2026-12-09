@@ -1,0 +1,142 @@
+<!--{
+ "banner": "sodium",
+ "title": "How much does an AI agent sandbox cost? Prices compared",
+ "description": "E2B, Daytona, Modal, Vercel, Cloudflare, boat and Hangar: how each bills, three worked monthly examples, and who is cheapest for which workload.",
+ "date": "2026-12-09",
+ "alt": "prix-vm-agents-ia-comparatif",
+ "tldr": [
+  "At list prices checked on 8 December 2026, a 1 vCPU, 2 GB sandbox costs from about €0.017 to €0.11 per running hour, depending on the provider.",
+  "The billing model matters as much as the rate: per vCPU-second, active CPU only, flat per VM hour, or a plan with included credit.",
+  "For tiny usage, free credits win: Modal's $30 a month covers a 50-hour prototype. For steady or heavy use, boat had the lowest hourly rate.",
+  "Hangar came second in our steady 1 vCPU workload (€75 a month for 2,500 hours) and well behind boat on large VMs running flat out."
+ ],
+ "sources": [
+  [
+   "boat pricing",
+   "https://boat.dev/pricing"
+  ],
+  [
+   "E2B pricing",
+   "https://e2b.dev/pricing"
+  ],
+  [
+   "Daytona pricing",
+   "https://www.daytona.io/pricing"
+  ],
+  [
+   "Modal pricing",
+   "https://modal.com/pricing"
+  ],
+  [
+   "Vercel Sandbox pricing and quotas",
+   "https://vercel.com/docs/sandbox/pricing"
+  ],
+  [
+   "Cloudflare Containers pricing",
+   "https://developers.cloudflare.com/containers/pricing/"
+  ]
+ ],
+ "related": [
+  [
+   "Should AI agent code run in a container or a microVM?",
+   "/blog/microvm-vs-container-ai-agents"
+  ],
+  [
+   "E2B alternatives: which code sandbox fits your AI agents?",
+   "/blog/e2b-alternatives"
+  ],
+  [
+   "Where can AI agent code run with data staying in the EU?",
+   "/blog/run-ai-agent-code-in-the-eu"
+  ],
+  [
+   "Pricing and calculator",
+   "/pricing"
+  ],
+  [
+   "Hangar for AI agents",
+   "/ai"
+  ],
+  [
+   "Sovereignty",
+   "/sovereignty"
+  ],
+  [
+   "Docs",
+   "/docs"
+  ]
+ ]
+}-->
+<p>A sandbox for an AI agent costs roughly €0.017 to €0.11 per running hour for a 1 vCPU, 2 GB machine, at public list prices checked on 8 December 2026. What you actually pay each month depends less on that rate than on how the provider bills: per second of provisioned CPU and memory, only for CPU actually used, a flat price per VM hour, or a monthly plan with included credit. For a prototype, free credits often bring the bill to zero; for steady or heavy use, the gap between the cheapest and the most expensive provider can exceed ten times.</p>
+<p>All prices below come from each provider's official pricing page, read on 8 December 2026. Dollar amounts are converted at the ECB rate of 1 EUR = 1.0846 USD.</p>
+
+<h2>How does each provider bill?</h2>
+<ul>
+<li><strong>E2B</strong>: per second while a sandbox runs, for provisioned CPU ($0.000014 per vCPU-second) and RAM ($0.0000045 per GiB-second). Disk is free. The Hobby plan has no monthly fee, a one-time $100 credit, 10 concurrent sandboxes and sessions up to 1 hour. Pro costs $150 a month for 100 concurrent sandboxes and 24-hour sessions.</li>
+<li><strong>Daytona</strong>: per second, listed as $0.0504 per vCPU-hour and $0.0162 per GiB-hour, plus storage beyond 5 GiB. Pay-as-you-go includes $200 of free compute.</li>
+<li><strong>Modal</strong>: sandboxes are billed at non-preemptible rates, three times the list price: $0.00003942 per physical core per second (one core is two vCPUs) and $0.00000667 per GiB-second. The Starter plan has no fee and $30 of free credit every month. Choosing a region multiplies prices by 1.15 to 1.75.</li>
+<li><strong>Vercel Sandbox</strong>: active CPU only ($0.128 per hour; time waiting on I/O or model calls does not count), provisioned memory ($0.0212 per GB-hour, 2 GB per vCPU) and $0.60 per million creations. Pro is $20 a month, all of it usage credit. Rates shown are for the default <code>iad1</code> region and vary by region.</li>
+<li><strong>Cloudflare Containers</strong>: CPU on active usage only ($0.000020 per vCPU-second), memory and disk on what you provision, in 10 ms increments. The Workers Paid plan is $5 a month and includes 375 vCPU-minutes and 25 GiB-hours of memory.</li>
+<li><strong>boat</strong>: a monthly plan that includes VM time, then a flat rate per machine. The entry plan is $20 a month with $20 of VM time, 100 concurrent sandboxes and 200 starts a day. The smallest machine is 2 vCPU and 4 GB at $0.018 an hour; the default 4 vCPU, 8 GB machine is $0.036 an hour.</li>
+<li><strong>Hangar</strong>: €0.015 per GB-hour while a VM runs, with 1 vCPU for every 2 GB, billed per second. A paused VM is free. Pro is €19 a month, all of it usage credit, with 5 VMs at once.</li>
+</ul>
+
+<h2>What does one hour cost on each?</h2>
+<p>Running the cost functions from our <a href="/pricing">pricing calculator</a> and taking the cost of one extra hour of a 1 vCPU, 2 GB machine (25% CPU busy), each rounded up to the smallest size the provider sells:</p>
+<ul>
+<li>boat: €0.0166 (smallest machine is 2 vCPU, 4 GB)</li>
+<li>Hangar: €0.03</li>
+<li>Cloudflare: €0.0332 (rises to €0.0763 at 90% CPU)</li>
+<li>Vercel: €0.0686 (rises to €0.1453 at 90% CPU)</li>
+<li>E2B and Daytona: €0.0763</li>
+<li>Modal: €0.1097</li>
+</ul>
+<p>On a 4 vCPU, 8 GB machine the order is similar: boat €0.0332, Hangar €0.12, Cloudflare €0.1328 at 25% busy, then Vercel, E2B, Daytona and Modal between €0.27 and €0.44.</p>
+
+<h2>What would a real month cost? Three worked examples</h2>
+<p>Each total is the cheapest plan that covers the workload, excluding one-time trial credits, disk and network egress.</p>
+<ol>
+<li><strong>Prototype</strong>: 100 sessions of 30 minutes (50 VM hours), 1 vCPU and 2 GB, one VM at a time, CPU busy 25% of the time.</li>
+<li><strong>Steady production</strong>: 5,000 sessions of 30 minutes (2,500 VM hours), 1 vCPU and 2 GB, up to 5 VMs at once, 25% busy.</li>
+<li><strong>Heavy compute</strong>: 1,000 one-hour sessions (1,000 VM hours), 4 vCPU and 8 GB, up to 5 at once, 90% busy.</li>
+</ol>
+<table>
+<thead><tr><th>Provider</th><th>1. Prototype</th><th>2. Steady production</th><th>3. Heavy compute</th></tr></thead>
+<tbody>
+<tr><td>boat</td><td>€18.44</td><td>€41.49</td><td>€33.19</td></tr>
+<tr><td>Hangar</td><td>€19.00</td><td>€75.00</td><td>€120.00</td></tr>
+<tr><td>Cloudflare</td><td>€5.65</td><td>€86.97</td><td>€309.35</td></tr>
+<tr><td>Vercel</td><td>€18.44</td><td>€171.49</td><td>€581.23</td></tr>
+<tr><td>E2B</td><td>€3.82</td><td>€190.85</td><td>€305.37</td></tr>
+<tr><td>Daytona</td><td>€3.82</td><td>€190.85</td><td>€305.37</td></tr>
+<tr><td>Modal</td><td>€0.00</td><td>€246.59</td><td>€411.14</td></tr>
+</tbody>
+</table>
+<p>A few things explain the spread:</p>
+<ul>
+<li>In the prototype, Modal's recurring $30 credit covers the whole bill. E2B and Daytona have no monthly fee, so you pay only the $4.14 of usage. boat, Vercel and Hangar all have a monthly minimum (their entry plan) that is larger than the usage.</li>
+<li>In steady production, boat's flat $0.018 an hour for a 2 vCPU, 4 GB machine is the lowest rate in the list. Cloudflare stays close to Hangar because it bills CPU only when it is busy.</li>
+<li>In heavy compute, active-CPU billing stops helping: at 90% busy, Vercel and Cloudflare charge for nearly all the CPU. boat's default machine at $0.036 an hour is far below everyone else.</li>
+</ul>
+
+<h2>What is the cheapest way to run code for AI agents?</h2>
+<p>It depends on volume.</p>
+<h3>Under a few dozen hours a month</h3>
+<p>Use a free tier. Modal gives $30 of credit every month. Vercel's Hobby plan includes 5 hours of active CPU, 420 GB-hours of memory and 5,000 creations a month, with 45-minute sessions and 10 concurrent sandboxes. E2B ($100) and Daytona ($200) give one-time credits that last a long time at prototype volume. Hangar's Free plan gives 20 VM hours a month on a 0.5 vCPU, 1 GB VM, one at a time, with 1-hour sessions.</p>
+<h3>Mostly idle agents waiting on model calls</h3>
+<p>Billing on active CPU (Cloudflare, Vercel) or pausing VMs between turns rewards this pattern. An agent that spends most of its time waiting for an LLM response uses little CPU, and on those two platforms you are not billed for that CPU time.</p>
+<h3>Steady or heavy use</h3>
+<p>On list prices, boat had the lowest hourly rate in both of our sustained examples. Check its constraints against yours: the smallest machine is 2 vCPU and 4 GB, outbound network is open by default, and its compliance docs say machines run in Germany, Finland and France and that "Snapshot copies can be stored outside the EU".</p>
+
+<h2>What do these comparisons leave out?</h2>
+<ul>
+<li>Disk, snapshots and network egress, which every provider prices differently.</li>
+<li>One-time trial credits (E2B, Daytona) and startup programs.</li>
+<li>Region surcharges: Modal's 1.15 to 1.75 multiplier when you pin a region, and Vercel's regional rates outside <code>iad1</code>.</li>
+<li>Plan limits that can force an upgrade: E2B Hobby's 1-hour sessions and 10 concurrent sandboxes, or boat's starts per day.</li>
+</ul>
+<p>Prices change often. Every figure here is dated 8 December 2026; check the source pages before you decide.</p>
+
+<h2>Where does Hangar fit on price?</h2>
+<p>Hangar is not the cheapest option for tiny usage, where free credits elsewhere cost nothing, nor for sustained compute on larger VMs, where boat's flat rates are well below ours. It sits in the middle of the steady 1 vCPU case: €75 a month against €41 to €247 for the others in our example.</p>
+<p>What you get for that price is one Firecracker microVM per agent with its own kernel and disk, networking off by default, servers we operate in France, and paused VMs that cost nothing. If those properties matter to you, the <a href="/pricing">calculator</a> lets you run your own workload against the same price data, and <a href="/blog/microvm-vs-container-ai-agents">our microVM vs container guide</a> explains the isolation side.</p>

@@ -1,0 +1,147 @@
+<!--{
+ "banner": "europe",
+ "title": "Où exécuter le code de vos agents IA sans sortir de l'UE ?",
+ "description": "Localisation ou souveraineté, CLOUD Act, obligations RGPD du sous-traitant : la grille pour choisir une sandbox européenne pour vos agents IA.",
+ "date": "2026-12-09",
+ "alt": "run-ai-agent-code-in-the-eu",
+ "tldr": [
+  "Une région « UE » garde les octets en Europe ; elle ne dit pas quel droit peut atteindre l'opérateur. Vérifiez les deux.",
+  "Le CLOUD Act permet aux autorités américaines d'exiger d'un fournisseur concerné les données qu'il a en sa possession, sous sa garde ou sous son contrôle, où qu'elles soient stockées.",
+  "Au sens du RGPD, votre fournisseur de sandbox est en général sous-traitant : contrat article 28, maîtrise des sous-traitants ultérieurs, base juridique pour tout transfert hors EEE.",
+  "Vérifiez où tournent les VM, mais aussi où partent snapshots, journaux et sauvegardes, qui est la maison mère et la liste des sous-traitants."
+ ],
+ "sources": [
+  [
+   "RGPD (règlement (UE) 2016/679), EUR-Lex",
+   "https://eur-lex.europa.eu/eli/reg/2016/679/oj/fra"
+  ],
+  [
+   "RGPD, article 28 (sous-traitant)",
+   "https://gdpr-info.eu/art-28-gdpr/"
+  ],
+  [
+   "RGPD, article 48 (décisions de juridictions étrangères)",
+   "https://gdpr-info.eu/art-48-gdpr/"
+  ],
+  [
+   "18 U.S.C. § 2713, Cornell LII",
+   "https://www.law.cornell.edu/uscode/text/18/2713"
+  ],
+  [
+   "Département de la Justice des États-Unis, CLOUD Act",
+   "https://www.justice.gov/criminal/cloud-act-resources"
+  ],
+  [
+   "Réponse conjointe EDPB–CEPD à la commission LIBE sur le CLOUD Act (2019)",
+   "https://www.edpb.europa.eu/documents/edpb-correspondence/edpb-edps-joint-response-to-the-libe-committee-on-the-impact-of-the_en"
+  ],
+  [
+   "EDPB, transferts internationaux de données (guide PME)",
+   "https://www.edpb.europa.eu/sme-data-protection-guide/international-data-transfers_en"
+  ],
+  [
+   "CNIL, RGPD : guide du sous-traitant",
+   "https://www.cnil.fr/sites/cnil/files/atoms/files/rgpd-guide_sous-traitant-cnil.pdf"
+  ],
+  [
+   "Cloudflare Containers, placement",
+   "https://developers.cloudflare.com/containers/platform-details/placement/"
+  ],
+  [
+   "boat, documentation conformité",
+   "https://docs.boat.dev/compliance"
+  ]
+ ],
+ "related": [
+  [
+   "Alternatives à E2B : quelle sandbox pour vos agents IA ?",
+   "/fr/blog/alternatives-e2b"
+  ],
+  [
+   "Conteneur ou microVM : où exécuter le code d'un agent IA ?",
+   "/fr/blog/microvm-ou-conteneur-agents-ia"
+  ],
+  [
+   "Combien coûte une sandbox pour agent IA ? Comparatif des prix",
+   "/fr/blog/prix-vm-agents-ia-comparatif"
+  ],
+  [
+   "Souveraineté : où se situe chaque couche de Hangar",
+   "/fr/sovereignty"
+  ],
+  [
+   "Tarifs",
+   "/fr/pricing"
+  ],
+  [
+   "Hangar pour les agents IA",
+   "/fr/ai"
+  ]
+ ]
+}-->
+<p>Pour que le code de vos agents IA s'exécute sans que les données quittent l'UE, il faut un fournisseur dont les VM, les snapshots, les journaux et les sauvegardes restent tous dans des sites européens, avec un contrat conforme à l'article 28 du RGPD. Garder les données en Europe est la partie facile. La vraie question est de savoir qui contrôle l'opérateur et quel droit peut l'obliger à les communiquer : un fournisseur sous contrôle américain à Francfort et un fournisseur sous contrôle européen à Paris stockent tous deux en UE, mais ne répondent pas au même droit.</p>
+<p>Cet article présente les règles générales et une grille de vérification. Ce n'est pas un conseil juridique : pour votre situation, voyez avec votre DPO ou votre avocat.</p>
+
+<h2>Pourquoi est-ce plus sensible avec des agents IA ?</h2>
+<p>Un agent qui écrit et exécute du code manipule ce que vous lui confiez : un dépôt, l'export CSV d'un client, un contrat, une copie de base de données. La sandbox qui exécute ce code en garde une copie en mémoire, sur disque, dans ses snapshots et dans ses journaux. Dès qu'il y a des données personnelles, le fournisseur de sandbox les traite pour votre compte, et le RGPD s'applique à toute la chaîne.</p>
+
+<h2>Localisation des données ou souveraineté : quelle différence ?</h2>
+<p>La <strong>localisation des données</strong> (data residency) relève de la géographie : l'endroit physique où les données sont stockées et traitées. « Région UE » est une promesse de localisation.</p>
+<p>La <strong>souveraineté</strong> relève de la juridiction : qui contrôle la société qui exploite les machines, et quels droits nationaux peuvent l'obliger à donner accès aux données. Un fournisseur peut offrir une localisation irréprochable et rester soumis à une loi étrangère qui atteint les données où qu'elles se trouvent.</p>
+<p>Il vous faut les deux. La localisation répond à « où sont-elles ? » ; la souveraineté à « qui peut être contraint de les livrer, et selon quelles règles ? ».</p>
+
+<h2>Le CLOUD Act s'applique-t-il aux régions européennes des fournisseurs américains ?</h2>
+<p>Il peut s'appliquer. Le CLOUD Act, adopté en mars 2018, a ajouté la section 2713 au Stored Communications Act américain. Elle impose à un fournisseur de services de communications électroniques ou de calcul à distance de conserver, sauvegarder ou communiquer les données qu'il a en sa « possession, custody, or control », « regardless of whether such communication, record, or other information is located within or outside of the United States ».</p>
+<p>Le critère du texte est donc le contrôle, pas l'emplacement. Savoir si une filiale ou une région européenne donnée est concernée dépend de la structure du groupe : c'est pourquoi la maison mère figure dans la grille plus bas.</p>
+<p>Quelques points liés, tirés de sources officielles :</p>
+<ul>
+<li>Le texte permet aussi aux États-Unis de conclure des accords avec des pays partenaires. Le Département de la Justice américain en recense avec le Royaume-Uni (2019) et l'Australie (2021). Pour l'UE, il mentionne des négociations sur la preuve électronique reprises en mars 2023, pas d'accord signé.</li>
+<li>Côté européen, l'article 48 du RGPD prévoit qu'une décision d'une juridiction ou d'une autorité d'un pays tiers exigeant d'un responsable du traitement ou d'un sous-traitant qu'il transfère ou communique des données personnelles n'est reconnue ou exécutoire que si elle se fonde sur un accord international, comme un traité d'entraide judiciaire.</li>
+<li>Dans leur analyse conjointe de 2019, l'EDPB et le CEPD concluent qu'en l'absence d'un tel accord ou d'une autre base juridique prévue par le RGPD, un prestataire soumis au droit de l'UE ne peut pas fonder un transfert vers les États-Unis sur une demande au titre du CLOUD Act.</li>
+</ul>
+<p>Un fournisseur soumis aux deux systèmes peut donc se trouver face à un conflit de lois. Un fournisseur qui ne relève pas de la juridiction américaine n'a pas ce conflit.</p>
+
+<h2>Qu'exige le RGPD d'un fournisseur de sandbox ?</h2>
+<p>Quand un agent traite des données personnelles pour votre compte dans la VM d'un tiers, vous êtes en général responsable du traitement et le fournisseur est sous-traitant. L'article 28 fixe alors les règles.</p>
+<h3>Un contrat de sous-traitance (DPA)</h3>
+<p>Vous ne pouvez recourir qu'à des sous-traitants présentant des « garanties suffisantes » de mesures techniques et organisationnelles appropriées. Le contrat doit préciser l'objet, la durée, la nature et la finalité du traitement, les types de données et les catégories de personnes concernées, et obliger le sous-traitant à :</p>
+<ul>
+<li>n'agir que sur vos instructions documentées, y compris pour les transferts vers un pays tiers ;</li>
+<li>soumettre son personnel à la confidentialité et appliquer les mesures de sécurité de l'article 32 ;</li>
+<li>vous aider à répondre aux demandes des personnes et à respecter les articles 32 à 36 ;</li>
+<li>supprimer ou restituer toutes les données en fin de prestation, à votre choix ;</li>
+<li>vous fournir de quoi démontrer la conformité et permettre des audits.</li>
+</ul>
+<h3>La maîtrise des sous-traitants ultérieurs</h3>
+<p>Le sous-traitant ne peut pas faire appel à un autre sous-traitant sans votre autorisation écrite préalable, spécifique ou générale. Avec une autorisation générale, il doit vous informer des changements prévus pour que vous puissiez vous y opposer. Le guide du sous-traitant de la CNIL rappelle que le sous-traitant initial reste pleinement responsable envers vous de ses propres sous-traitants.</p>
+<h3>Une base juridique pour tout transfert hors EEE</h3>
+<p>Dès que des données personnelles sont rendues accessibles à un organisme situé hors de l'Espace économique européen, le chapitre V s'applique. L'EDPB liste les outils : décision d'adéquation du pays destinataire (pour les États-Unis, elle ne couvre que les organisations adhérant au Data Privacy Framework UE–États-Unis), clauses contractuelles types avec analyse d'impact du transfert, règles d'entreprise contraignantes et, en dernier recours, les dérogations de l'article 49.</p>
+<p>Un snapshot copié vers un site hors EEE, ou un ingénieur support hors EEE ayant accès à la production, peut constituer un transfert. D'où une grille qui va au-delà de la VM elle-même.</p>
+
+<h2>Que vérifier avant de choisir un fournisseur ?</h2>
+<ol>
+<li><strong>Où tournent les VM.</strong> Les sites exacts, pas seulement « UE ». La région européenne est-elle celle par défaut, ou faut-il l'activer projet par projet ?</li>
+<li><strong>Où va tout le reste.</strong> Snapshots, images, journaux, métriques, sauvegardes et outils de support peuvent chacun être ailleurs. Lisez les petites lignes pour chacun.</li>
+<li><strong>Qui est la maison mère.</strong> Quel groupe contrôle l'opérateur, et dans quel pays il est immatriculé. C'est la question du CLOUD Act.</li>
+<li><strong>La liste des sous-traitants.</strong> Qui ils sont, où ils sont, ce que chacun peut voir, et comment vous êtes prévenu des changements.</li>
+<li><strong>Le DPA.</strong> Couvre-t-il chaque point de l'article 28(3), et quel outil de transfert s'applique si quelque chose sort de l'EEE ?</li>
+<li><strong>Qui accède à la production, et d'où.</strong> Un accès d'administration depuis l'extérieur de l'EEE compte autant que l'emplacement des disques.</li>
+<li><strong>Le réseau par défaut.</strong> Un agent avec un accès sortant ouvert peut envoyer des données n'importe où, de lui-même. Préférez un réseau fermé par défaut, ouvert par règles explicites.</li>
+</ol>
+
+<h2>À quoi cela ressemble-t-il dans une vraie documentation ?</h2>
+<p>Deux exemples montrent pourquoi le point 2 mérite une lecture attentive.</p>
+<ul>
+<li>Cloudflare Containers peut limiter l'exécution à des sites européens via un réglage de juridiction. Sa documentation précise aussi que ce réglage ne porte que sur l'endroit où tournent les instances, pas sur le stockage des images ni des snapshots, et invite à confirmer ce point avec votre interlocuteur commercial.</li>
+<li>boat fait tourner ses machines en Allemagne, en Finlande et en France, et sa page conformité indique : « Snapshot copies can be stored outside the EU ».</li>
+</ul>
+<p>Rien de caché : c'est écrit. Ce sont justement les détails qu'un simple réglage « région : UE » ne vous dit pas.</p>
+
+<h2>Et Hangar dans tout ça ?</h2>
+<p>Hangar donne à chaque agent IA sa propre microVM Firecracker sur KVM, avec son propre noyau Linux et son propre disque. Le réseau est coupé par défaut ; vous l'ouvrez par règles.</p>
+<ul>
+<li>Hangar tourne sur des serveurs que nous exploitons en France, sous droit européen. La première région, eu-1, est en bêta ouverte ; une deuxième région européenne, eu-2, ouvrira ensuite. Aucune région hors d'Europe.</li>
+<li>Le tarif est de 0,015 € par Go-heure tant que la VM tourne, 1 vCPU pour 2 Go, facturé à la seconde : une VM small (1 vCPU · 2 Go) coûte 0,03 €/h. Une VM en pause est gratuite ; au bout de 10 minutes elle hiberne sur disque, et le snapshot est facturé 0,05 € par Go-mois.</li>
+<li>Pour des serveurs dédiés ou sur site, l'offre Sovereign est sur devis.</li>
+</ul>
+<p>Passez-nous à la même grille que n'importe quel autre fournisseur. Si Hangar vous convient, <a href="https://usehangar.ai/#early-access">obtenez une clé d'API gratuite</a> : un e-mail et un clic suffisent.</p>

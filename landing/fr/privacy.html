@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Confidentialité · ce que Hangar collecte et où ça va · Hangar</title>
+<meta name="description" content="Ce que Hangar collecte à l&#x27;inscription et quand vous lancez des VM, quels prestataires le voient, combien de temps c&#x27;est conservé, et comment le faire supprimer.">
+<link rel="canonical" href="https://usehangar.ai/fr/privacy">
+<link rel="alternate" hreflang="en" href="https://usehangar.ai/privacy">
+<link rel="alternate" hreflang="fr" href="https://usehangar.ai/fr/privacy">
+<link rel="alternate" hreflang="x-default" href="https://usehangar.ai/privacy">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Hangar">
+<meta property="og:locale" content="fr_FR">
+<meta property="og:url" content="https://usehangar.ai/fr/privacy">
+<meta property="og:title" content="Confidentialité · ce que Hangar collecte et où ça va · Hangar">
+<meta property="og:description" content="Ce que Hangar collecte à l&#x27;inscription et quand vous lancez des VM, quels prestataires le voient, combien de temps c&#x27;est conservé, et comment le faire supprimer.">
+<meta property="og:image" content="https://usehangar.ai/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Hangar : une VM pour chaque agent IA, hébergée en Europe">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Confidentialité · ce que Hangar collecte et où ça va · Hangar">
+<meta name="twitter:description" content="Ce que Hangar collecte à l&#x27;inscription et quand vous lancez des VM, quels prestataires le voient, combien de temps c&#x27;est conservé, et comment le faire supprimer.">
+<meta name="twitter:image" content="https://usehangar.ai/og.png">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Newsreader:ital,opsz,wght@0,6..72,300;0,6..72,400;1,6..72,300;1,6..72,400&family=Geist:wght@400;500;700;800&family=Geist+Mono:wght@400&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/assets/site.css">
+<script type="application/ld+json">{"@context": "https://schema.org", "@graph": [{"@type": "WebPage", "@id": "https://usehangar.ai/fr/privacy#page", "url": "https://usehangar.ai/fr/privacy", "name": "Confidentialité · ce que Hangar collecte et où ça va · Hangar", "description": "Ce que Hangar collecte à l'inscription et quand vous lancez des VM, quels prestataires le voient, combien de temps c'est conservé, et comment le faire supprimer.", "inLanguage": "fr", "isPartOf": {"@id": "https://usehangar.ai/#site"}, "publisher": {"@id": "https://usehangar.ai/#org"}}, {"@type": "BreadcrumbList", "itemListElement": [{"@type": "ListItem", "position": 1, "name": "Accueil", "item": "https://usehangar.ai/fr/"}, {"@type": "ListItem", "position": 2, "name": "Confidentialité", "item": "https://usehangar.ai/fr/privacy"}]}]}</script>
+</head>
+<body>
+<nav class="nav"><a class="word" href="/fr/">hangar</a><div class="r"><a class="opt " href="/fr/docs">Docs</a><a class="opt " href="/fr/pricing">Tarifs</a><a class="opt " href="/fr/sovereignty">Souveraineté</a><a class="opt " href="/fr/blog">Blog</a><a href="#early-access" data-wl><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M4 8V4h4M16 4h4v4M20 16v4h-4M8 20H4v-4M9 12h7m-3-3 3 3-3 3"/></svg>Obtenir une clé</a><a class="opt lang" href="/privacy" hreflang="en" lang="en">EN</a></div></nav>
+<main class="post legal">
+ <div class="kick">Confidentialité</div>
+ <h1>Ce que nous collectons, et où ça va.</h1>
+<p class="lead2">En bref : il nous faut votre e-mail pour vous donner une clé, et un relevé du temps de VM pour vous facturer. Nous ne regardons pas ce qui tourne dans vos VM, et rien n'en est conservé une fois une VM détruite.</p>
+<h2>Qui est responsable</h2>
+<p>Hangar (nom commercial Hangar AI) est exploité par Robin, entreprise individuelle (micro-entreprise) établie en France. Pour toute question sur vos données, écrivez à <a href="mailto:hello@usehangar.ai">hello@usehangar.ai</a>.</p>
+<h2>Ce que nous collectons</h2>
+<ul>
+<li><b>Quand vous demandez une clé :</b> votre adresse e-mail, la langue de la page et la date. Le nom de votre compte est construit à partir de votre adresse e-mail.</li>
+<li><b>Quand vous demandez Pro ou Sovereign :</b> votre adresse e-mail, ainsi que la société et le cas d'usage si vous les renseignez.</li>
+<li><b>Quand vous lancez des VM :</b> pour chaque VM, sa taille, ses heures de début et de fin, et sa durée de fonctionnement. C'est la base de la facturation.</li>
+<li><b>Votre clé d'API :</b> nous en stockons une empreinte, jamais la clé elle-même. C'est pour cela qu'elle n'est affichée qu'une fois.</li>
+<li><b>Votre adresse IP :</b> utilisée en mémoire pour limiter les abus à l'inscription, une heure au plus. Elle n'est jamais écrite sur disque ni dans un journal.</li>
+<li><b>Les e-mails que vous nous envoyez :</b> conservés dans notre boîte pour vous répondre.</li>
+</ul>
+<h2>Ce que nous ne collectons pas</h2>
+<ul>
+<li><b>Ce qui tourne dans vos VM.</b> Les commandes et leurs sorties ne sont jamais journalisées. Le disque et la mémoire de chaque VM sont chiffrés avec une clé qui n'existe que tant que la VM vit ; détruire la VM les rend illisibles. Nous ne gardons aucune sauvegarde du contenu des VM.</li>
+<li><b>Le pistage.</b> Ce site ne dépose aucun cookie et n'utilise aucun outil de mesure d'audience.</li>
+</ul>
+<h2>Qui d'autre y a accès</h2>
+<table class="cmp"><thead><tr><th>Prestataire</th><th>Rôle</th><th>Ce qu'il voit</th></tr></thead><tbody>
+<tr><td>OVH (France)</td><td>Les serveurs qui font tourner les VM et l'API</td><td>Héberge tout ce qui précède. Le contenu des VM est chiffré sur disque.</td></tr>
+<tr><td>Vercel (États-Unis)</td><td>Hébergement de ce site</td><td>Votre adresse IP et les pages demandées. Pas votre adresse e-mail : les formulaires écrivent directement à notre API en France.</td></tr>
+<tr><td>Resend (États-Unis, région UE)</td><td>Envoi de l'e-mail d'inscription</td><td>Votre adresse e-mail et le contenu de cet e-mail.</td></tr>
+<tr><td>Hostinger (Lituanie)</td><td>Notre boîte e-mail et le nom de domaine</td><td>Les e-mails que vous nous envoyez.</td></tr>
+<tr><td>Google Fonts (États-Unis)</td><td>Les polices de ce site</td><td>Votre adresse IP au chargement de la page.</td></tr>
+</tbody></table>
+<p>Vercel, Resend et Google sont des sociétés américaines : les données qu'elles traitent peuvent l'être hors de l'Union européenne. Aucune ne voit jamais ce qui tourne dans vos VM : cela reste sur les serveurs en France.</p>
+<h2>Combien de temps</h2>
+<ul>
+<li>Un lien d'inscription jamais ouvert est supprimé au bout de 24 heures.</li>
+<li>Votre compte et votre adresse e-mail sont conservés jusqu'à ce que vous demandiez leur suppression.</li>
+<li>Les relevés de temps de VM sont conservés aussi longtemps que la comptabilité l'exige.</li>
+</ul>
+<h2>Vos droits</h2>
+<p>Le RGPD vous permet de demander l'accès à vos données, leur rectification, leur export ou leur suppression, et de vous opposer à leur utilisation. Écrivez à <a href="mailto:hello@usehangar.ai">hello@usehangar.ai</a> ; nous répondons sous un mois. Vous pouvez aussi saisir la <a href="https://www.cnil.fr" rel="noopener">CNIL</a>.</p>
+ <p class="note2" style="margin-top:48px">Dernière mise à jour : 9 décembre 2026</p>
+</main>
+<footer class="foot">
+ <div><a class="word" href="/fr/" style="font-style:italic;font-size:22px;color:var(--ink)">hangar</a><p class="note" style="margin-top:12px">Des VM pour les agents IA. Exploitées depuis la France, sur des serveurs européens, sous droit européen.</p></div>
+ <div><b>Produit</b><a href="/fr/docs">Docs</a><a href="/fr/pricing">Tarifs</a><a href="/fr/docs#mcp">Serveur MCP</a><a href="/fr/ai">Pour les agents IA</a><a href="/fr/status">État des services</a><a href="https://github.com/hangarhq/hangar">GitHub</a></div>
+ <div><b>Société</b><a href="/fr/sovereignty">Souveraineté</a><a href="/fr/security">Sécurité</a></div>
+ <div><b>Juridique</b><a href="/fr/terms">Conditions</a><a href="/fr/privacy">Confidentialité</a><a>Fabriqué en Europe</a></div>
+</footer>
+<script src="/assets/site.js"></script>
+</body>
+</html>

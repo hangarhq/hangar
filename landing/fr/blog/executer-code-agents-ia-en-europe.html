@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Où exécuter le code de vos agents IA sans sortir de l&#x27;UE ? · Hangar</title>
+<meta name="description" content="Localisation ou souveraineté, CLOUD Act, obligations RGPD du sous-traitant : la grille pour choisir une sandbox européenne pour vos agents IA.">
+<link rel="canonical" href="https://usehangar.ai/fr/blog/executer-code-agents-ia-en-europe">
+<link rel="alternate" hreflang="fr" href="https://usehangar.ai/fr/blog/executer-code-agents-ia-en-europe">
+<link rel="alternate" hreflang="en" href="https://usehangar.ai/blog/run-ai-agent-code-in-the-eu">
+<link rel="alternate" hreflang="x-default" href="https://usehangar.ai/blog/run-ai-agent-code-in-the-eu">
+<link rel="alternate" type="application/rss+xml" title="Hangar blog" href="https://usehangar.ai/fr/blog/feed.xml">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="Hangar">
+<meta property="og:locale" content="fr_FR">
+<meta property="og:url" content="https://usehangar.ai/fr/blog/executer-code-agents-ia-en-europe">
+<meta property="og:title" content="Où exécuter le code de vos agents IA sans sortir de l&#x27;UE ? · Hangar">
+<meta property="og:description" content="Localisation ou souveraineté, CLOUD Act, obligations RGPD du sous-traitant : la grille pour choisir une sandbox européenne pour vos agents IA.">
+<meta property="og:image" content="https://usehangar.ai/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Où exécuter le code de vos agents IA sans sortir de l&#x27;UE ? · Hangar">
+<meta name="twitter:description" content="Localisation ou souveraineté, CLOUD Act, obligations RGPD du sous-traitant : la grille pour choisir une sandbox européenne pour vos agents IA.">
+<meta name="twitter:image" content="https://usehangar.ai/og.png">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Newsreader:ital,opsz,wght@0,6..72,300;0,6..72,400;1,6..72,300;1,6..72,400&family=Geist:wght@400;500;700;800&family=Geist+Mono:wght@400&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/assets/site.css">
+<meta property="article:published_time" content="2026-12-09">
+<script type="application/ld+json">{"@context": "https://schema.org", "@graph": [{"@type": "BlogPosting", "headline": "Où exécuter le code de vos agents IA sans sortir de l'UE ?", "description": "Localisation ou souveraineté, CLOUD Act, obligations RGPD du sous-traitant : la grille pour choisir une sandbox européenne pour vos agents IA.", "datePublished": "2026-12-09", "dateModified": "2026-12-09", "inLanguage": "fr", "mainEntityOfPage": "https://usehangar.ai/fr/blog/executer-code-agents-ia-en-europe", "image": "https://usehangar.ai/og.png", "author": {"@type": "Organization", "name": "Hangar", "url": "https://usehangar.ai/"}, "publisher": {"@type": "Organization", "name": "Hangar", "logo": {"@type": "ImageObject", "url": "https://usehangar.ai/og.png"}}}, {"@type": "BreadcrumbList", "itemListElement": [{"@type": "ListItem", "position": 1, "name": "Accueil", "item": "https://usehangar.ai/fr/"}, {"@type": "ListItem", "position": 2, "name": "Blog", "item": "https://usehangar.ai/fr/blog"}, {"@type": "ListItem", "position": 3, "name": "Où exécuter le code de vos agents IA sans sortir de l'UE ?", "item": "https://usehangar.ai/fr/blog/executer-code-agents-ia-en-europe"}]}]}</script>
+</head>
+<body>
+<nav class="nav"><a class="word" href="/fr/">hangar</a><div class="r"><a class="opt " href="/fr/docs">Docs</a><a class="opt " href="/fr/pricing">Tarifs</a><a class="opt " href="/fr/sovereignty">Souveraineté</a><a class="opt cur" href="/fr/blog">Blog</a><a href="#early-access" data-wl><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M4 8V4h4M16 4h4v4M20 16v4h-4M8 20H4v-4M9 12h7m-3-3 3 3-3 3"/></svg>Obtenir une clé</a><a class="opt lang" href="/blog/run-ai-agent-code-in-the-eu" hreflang="en" lang="en">EN</a></div></nav>
+<header class="phero">
+ <canvas class="glass" data-preset="europe" data-vignette></canvas>
+ <canvas class="grain"></canvas>
+ <div class="in">
+  <div class="crumbs"><a href="/fr/blog">Blog</a></div>
+  <h1>Où exécuter le code de vos agents IA sans sortir de l'UE ?</h1>
+  <div class="meta"><time datetime="2026-12-09">9 décembre 2026</time> · 7 min de lecture · L'équipe Hangar</div>
+ </div>
+</header>
+<main class="post under">
+ <aside class="tldr"><b>L'essentiel</b><ul><li>Une région « UE » garde les octets en Europe ; elle ne dit pas quel droit peut atteindre l'opérateur. Vérifiez les deux.</li><li>Le CLOUD Act permet aux autorités américaines d'exiger d'un fournisseur concerné les données qu'il a en sa possession, sous sa garde ou sous son contrôle, où qu'elles soient stockées.</li><li>Au sens du RGPD, votre fournisseur de sandbox est en général sous-traitant : contrat article 28, maîtrise des sous-traitants ultérieurs, base juridique pour tout transfert hors EEE.</li><li>Vérifiez où tournent les VM, mais aussi où partent snapshots, journaux et sauvegardes, qui est la maison mère et la liste des sous-traitants.</li></ul></aside>
+ <article>
+<p>Pour que le code de vos agents IA s'exécute sans que les données quittent l'UE, il faut un fournisseur dont les VM, les snapshots, les journaux et les sauvegardes restent tous dans des sites européens, avec un contrat conforme à l'article 28 du RGPD. Garder les données en Europe est la partie facile. La vraie question est de savoir qui contrôle l'opérateur et quel droit peut l'obliger à les communiquer : un fournisseur sous contrôle américain à Francfort et un fournisseur sous contrôle européen à Paris stockent tous deux en UE, mais ne répondent pas au même droit.</p>
+<p>Cet article présente les règles générales et une grille de vérification. Ce n'est pas un conseil juridique : pour votre situation, voyez avec votre DPO ou votre avocat.</p>
+
+<h2>Pourquoi est-ce plus sensible avec des agents IA ?</h2>
+<p>Un agent qui écrit et exécute du code manipule ce que vous lui confiez : un dépôt, l'export CSV d'un client, un contrat, une copie de base de données. La sandbox qui exécute ce code en garde une copie en mémoire, sur disque, dans ses snapshots et dans ses journaux. Dès qu'il y a des données personnelles, le fournisseur de sandbox les traite pour votre compte, et le RGPD s'applique à toute la chaîne.</p>
+
+<h2>Localisation des données ou souveraineté : quelle différence ?</h2>
+<p>La <strong>localisation des données</strong> (data residency) relève de la géographie : l'endroit physique où les données sont stockées et traitées. « Région UE » est une promesse de localisation.</p>
+<p>La <strong>souveraineté</strong> relève de la juridiction : qui contrôle la société qui exploite les machines, et quels droits nationaux peuvent l'obliger à donner accès aux données. Un fournisseur peut offrir une localisation irréprochable et rester soumis à une loi étrangère qui atteint les données où qu'elles se trouvent.</p>
+<p>Il vous faut les deux. La localisation répond à « où sont-elles ? » ; la souveraineté à « qui peut être contraint de les livrer, et selon quelles règles ? ».</p>
+
+<h2>Le CLOUD Act s'applique-t-il aux régions européennes des fournisseurs américains ?</h2>
+<p>Il peut s'appliquer. Le CLOUD Act, adopté en mars 2018, a ajouté la section 2713 au Stored Communications Act américain. Elle impose à un fournisseur de services de communications électroniques ou de calcul à distance de conserver, sauvegarder ou communiquer les données qu'il a en sa « possession, custody, or control », « regardless of whether such communication, record, or other information is located within or outside of the United States ».</p>
+<p>Le critère du texte est donc le contrôle, pas l'emplacement. Savoir si une filiale ou une région européenne donnée est concernée dépend de la structure du groupe : c'est pourquoi la maison mère figure dans la grille plus bas.</p>
+<p>Quelques points liés, tirés de sources officielles :</p>
+<ul>
+<li>Le texte permet aussi aux États-Unis de conclure des accords avec des pays partenaires. Le Département de la Justice américain en recense avec le Royaume-Uni (2019) et l'Australie (2021). Pour l'UE, il mentionne des négociations sur la preuve électronique reprises en mars 2023, pas d'accord signé.</li>
+<li>Côté européen, l'article 48 du RGPD prévoit qu'une décision d'une juridiction ou d'une autorité d'un pays tiers exigeant d'un responsable du traitement ou d'un sous-traitant qu'il transfère ou communique des données personnelles n'est reconnue ou exécutoire que si elle se fonde sur un accord international, comme un traité d'entraide judiciaire.</li>
+<li>Dans leur analyse conjointe de 2019, l'EDPB et le CEPD concluent qu'en l'absence d'un tel accord ou d'une autre base juridique prévue par le RGPD, un prestataire soumis au droit de l'UE ne peut pas fonder un transfert vers les États-Unis sur une demande au titre du CLOUD Act.</li>
+</ul>
+<p>Un fournisseur soumis aux deux systèmes peut donc se trouver face à un conflit de lois. Un fournisseur qui ne relève pas de la juridiction américaine n'a pas ce conflit.</p>
+
+<h2>Qu'exige le RGPD d'un fournisseur de sandbox ?</h2>
+<p>Quand un agent traite des données personnelles pour votre compte dans la VM d'un tiers, vous êtes en général responsable du traitement et le fournisseur est sous-traitant. L'article 28 fixe alors les règles.</p>
+<h3>Un contrat de sous-traitance (DPA)</h3>
+<p>Vous ne pouvez recourir qu'à des sous-traitants présentant des « garanties suffisantes » de mesures techniques et organisationnelles appropriées. Le contrat doit préciser l'objet, la durée, la nature et la finalité du traitement, les types de données et les catégories de personnes concernées, et obliger le sous-traitant à :</p>
+<ul>
+<li>n'agir que sur vos instructions documentées, y compris pour les transferts vers un pays tiers ;</li>
+<li>soumettre son personnel à la confidentialité et appliquer les mesures de sécurité de l'article 32 ;</li>
+<li>vous aider à répondre aux demandes des personnes et à respecter les articles 32 à 36 ;</li>
+<li>supprimer ou restituer toutes les données en fin de prestation, à votre choix ;</li>
+<li>vous fournir de quoi démontrer la conformité et permettre des audits.</li>
+</ul>
+<h3>La maîtrise des sous-traitants ultérieurs</h3>
+<p>Le sous-traitant ne peut pas faire appel à un autre sous-traitant sans votre autorisation écrite préalable, spécifique ou générale. Avec une autorisation générale, il doit vous informer des changements prévus pour que vous puissiez vous y opposer. Le guide du sous-traitant de la CNIL rappelle que le sous-traitant initial reste pleinement responsable envers vous de ses propres sous-traitants.</p>
+<h3>Une base juridique pour tout transfert hors EEE</h3>
+<p>Dès que des données personnelles sont rendues accessibles à un organisme situé hors de l'Espace économique européen, le chapitre V s'applique. L'EDPB liste les outils : décision d'adéquation du pays destinataire (pour les États-Unis, elle ne couvre que les organisations adhérant au Data Privacy Framework UE–États-Unis), clauses contractuelles types avec analyse d'impact du transfert, règles d'entreprise contraignantes et, en dernier recours, les dérogations de l'article 49.</p>
+<p>Un snapshot copié vers un site hors EEE, ou un ingénieur support hors EEE ayant accès à la production, peut constituer un transfert. D'où une grille qui va au-delà de la VM elle-même.</p>
+
+<h2>Que vérifier avant de choisir un fournisseur ?</h2>
+<ol>
+<li><strong>Où tournent les VM.</strong> Les sites exacts, pas seulement « UE ». La région européenne est-elle celle par défaut, ou faut-il l'activer projet par projet ?</li>
+<li><strong>Où va tout le reste.</strong> Snapshots, images, journaux, métriques, sauvegardes et outils de support peuvent chacun être ailleurs. Lisez les petites lignes pour chacun.</li>
+<li><strong>Qui est la maison mère.</strong> Quel groupe contrôle l'opérateur, et dans quel pays il est immatriculé. C'est la question du CLOUD Act.</li>
+<li><strong>La liste des sous-traitants.</strong> Qui ils sont, où ils sont, ce que chacun peut voir, et comment vous êtes prévenu des changements.</li>
+<li><strong>Le DPA.</strong> Couvre-t-il chaque point de l'article 28(3), et quel outil de transfert s'applique si quelque chose sort de l'EEE ?</li>
+<li><strong>Qui accède à la production, et d'où.</strong> Un accès d'administration depuis l'extérieur de l'EEE compte autant que l'emplacement des disques.</li>
+<li><strong>Le réseau par défaut.</strong> Un agent avec un accès sortant ouvert peut envoyer des données n'importe où, de lui-même. Préférez un réseau fermé par défaut, ouvert par règles explicites.</li>
+</ol>
+
+<h2>À quoi cela ressemble-t-il dans une vraie documentation ?</h2>
+<p>Deux exemples montrent pourquoi le point 2 mérite une lecture attentive.</p>
+<ul>
+<li>Cloudflare Containers peut limiter l'exécution à des sites européens via un réglage de juridiction. Sa documentation précise aussi que ce réglage ne porte que sur l'endroit où tournent les instances, pas sur le stockage des images ni des snapshots, et invite à confirmer ce point avec votre interlocuteur commercial.</li>
+<li>boat fait tourner ses machines en Allemagne, en Finlande et en France, et sa page conformité indique : « Snapshot copies can be stored outside the EU ».</li>
+</ul>
+<p>Rien de caché : c'est écrit. Ce sont justement les détails qu'un simple réglage « région : UE » ne vous dit pas.</p>
+
+<h2>Et Hangar dans tout ça ?</h2>
+<p>Hangar donne à chaque agent IA sa propre microVM Firecracker sur KVM, avec son propre noyau Linux et son propre disque. Le réseau est coupé par défaut ; vous l'ouvrez par règles.</p>
+<ul>
+<li>Hangar tourne sur des serveurs que nous exploitons en France, sous droit européen. La première région, eu-1, est en bêta ouverte ; une deuxième région européenne, eu-2, ouvrira ensuite. Aucune région hors d'Europe.</li>
+<li>Le tarif est de 0,015 € par Go-heure tant que la VM tourne, 1 vCPU pour 2 Go, facturé à la seconde : une VM small (1 vCPU · 2 Go) coûte 0,03 €/h. Une VM en pause est gratuite ; au bout de 10 minutes elle hiberne sur disque, et le snapshot est facturé 0,05 € par Go-mois.</li>
+<li>Pour des serveurs dédiés ou sur site, l'offre Sovereign est sur devis.</li>
+</ul>
+<p>Passez-nous à la même grille que n'importe quel autre fournisseur. Si Hangar vous convient, <a href="https://usehangar.ai/#early-access">obtenez une clé d'API gratuite</a> : un e-mail et un clic suffisent.</p>
+
+ </article>
+ <section class="cta"><canvas class="glass" data-preset="night"></canvas><div><h2>Donnez à vos agents leur propre VM.</h2><p>Hangar est en bêta ouverte. Obtenez une clé d'API gratuite en une minute : un e-mail, un clic.</p><a class="b1" href="#early-access" data-wl>Obtenir une clé d'API</a></div></section>
+ <section class="refs"><b>Sources</b><ol><li><a href="https://eur-lex.europa.eu/eli/reg/2016/679/oj/fra" rel="nofollow noopener" target="_blank">RGPD (règlement (UE) 2016/679), EUR-Lex</a></li><li><a href="https://gdpr-info.eu/art-28-gdpr/" rel="nofollow noopener" target="_blank">RGPD, article 28 (sous-traitant)</a></li><li><a href="https://gdpr-info.eu/art-48-gdpr/" rel="nofollow noopener" target="_blank">RGPD, article 48 (décisions de juridictions étrangères)</a></li><li><a href="https://www.law.cornell.edu/uscode/text/18/2713" rel="nofollow noopener" target="_blank">18 U.S.C. § 2713, Cornell LII</a></li><li><a href="https://www.justice.gov/criminal/cloud-act-resources" rel="nofollow noopener" target="_blank">Département de la Justice des États-Unis, CLOUD Act</a></li><li><a href="https://www.edpb.europa.eu/documents/edpb-correspondence/edpb-edps-joint-response-to-the-libe-committee-on-the-impact-of-the_en" rel="nofollow noopener" target="_blank">Réponse conjointe EDPB–CEPD à la commission LIBE sur le CLOUD Act (2019)</a></li><li><a href="https://www.edpb.europa.eu/sme-data-protection-guide/international-data-transfers_en" rel="nofollow noopener" target="_blank">EDPB, transferts internationaux de données (guide PME)</a></li><li><a href="https://www.cnil.fr/sites/cnil/files/atoms/files/rgpd-guide_sous-traitant-cnil.pdf" rel="nofollow noopener" target="_blank">CNIL, RGPD : guide du sous-traitant</a></li><li><a href="https://developers.cloudflare.com/containers/platform-details/placement/" rel="nofollow noopener" target="_blank">Cloudflare Containers, placement</a></li><li><a href="https://docs.boat.dev/compliance" rel="nofollow noopener" target="_blank">boat, documentation conformité</a></li></ol></section>
+ <section class="refs next"><b>À lire ensuite</b><ul><li><a href="/fr/blog/alternatives-e2b">Alternatives à E2B : quelle sandbox pour vos agents IA ?</a></li><li><a href="/fr/blog/microvm-ou-conteneur-agents-ia">Conteneur ou microVM : où exécuter le code d'un agent IA ?</a></li><li><a href="/fr/blog/prix-vm-agents-ia-comparatif">Combien coûte une sandbox pour agent IA ? Comparatif des prix</a></li><li><a href="/fr/sovereignty">Souveraineté : où se situe chaque couche de Hangar</a></li><li><a href="/fr/pricing">Tarifs</a></li><li><a href="/fr/ai">Hangar pour les agents IA</a></li></ul></section>
+</main>
+<footer class="foot">
+ <div><a class="word" href="/fr/" style="font-style:italic;font-size:22px;color:var(--ink)">hangar</a><p class="note" style="margin-top:12px">Des VM pour les agents IA. Exploitées depuis la France, sur des serveurs européens, sous droit européen.</p></div>
+ <div><b>Produit</b><a href="/fr/docs">Docs</a><a href="/fr/pricing">Tarifs</a><a href="/fr/docs#mcp">Serveur MCP</a><a href="/fr/ai">Pour les agents IA</a><a href="/fr/status">État des services</a><a href="https://github.com/hangarhq/hangar">GitHub</a></div>
+ <div><b>Société</b><a href="/fr/sovereignty">Souveraineté</a><a href="/fr/security">Sécurité</a></div>
+ <div><b>Juridique</b><a href="/fr/terms">Conditions</a><a href="/fr/privacy">Confidentialité</a><a>Fabriqué en Europe</a></div>
+</footer>
+<script src="/assets/site.js"></script>
+</body>
+</html>

@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Privacy · what Hangar collects and where it goes · Hangar</title>
+<meta name="description" content="What Hangar collects when you sign up and run VMs, which providers see it, how long it is kept, and how to have it deleted.">
+<link rel="canonical" href="https://usehangar.ai/privacy">
+<link rel="alternate" hreflang="en" href="https://usehangar.ai/privacy">
+<link rel="alternate" hreflang="fr" href="https://usehangar.ai/fr/privacy">
+<link rel="alternate" hreflang="x-default" href="https://usehangar.ai/privacy">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Hangar">
+<meta property="og:locale" content="en_GB">
+<meta property="og:url" content="https://usehangar.ai/privacy">
+<meta property="og:title" content="Privacy · what Hangar collects and where it goes · Hangar">
+<meta property="og:description" content="What Hangar collects when you sign up and run VMs, which providers see it, how long it is kept, and how to have it deleted.">
+<meta property="og:image" content="https://usehangar.ai/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Hangar: a VM for every AI agent, hosted in Europe">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Privacy · what Hangar collects and where it goes · Hangar">
+<meta name="twitter:description" content="What Hangar collects when you sign up and run VMs, which providers see it, how long it is kept, and how to have it deleted.">
+<meta name="twitter:image" content="https://usehangar.ai/og.png">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Newsreader:ital,opsz,wght@0,6..72,300;0,6..72,400;1,6..72,300;1,6..72,400&family=Geist:wght@400;500;700;800&family=Geist+Mono:wght@400&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/assets/site.css">
+<script type="application/ld+json">{"@context": "https://schema.org", "@graph": [{"@type": "WebPage", "@id": "https://usehangar.ai/privacy#page", "url": "https://usehangar.ai/privacy", "name": "Privacy · what Hangar collects and where it goes · Hangar", "description": "What Hangar collects when you sign up and run VMs, which providers see it, how long it is kept, and how to have it deleted.", "inLanguage": "en", "isPartOf": {"@id": "https://usehangar.ai/#site"}, "publisher": {"@id": "https://usehangar.ai/#org"}}, {"@type": "BreadcrumbList", "itemListElement": [{"@type": "ListItem", "position": 1, "name": "Home", "item": "https://usehangar.ai/"}, {"@type": "ListItem", "position": 2, "name": "Privacy", "item": "https://usehangar.ai/privacy"}]}]}</script>
+</head>
+<body>
+<nav class="nav"><a class="word" href="/">hangar</a><div class="r"><a class="opt " href="/docs">Docs</a><a class="opt " href="/pricing">Pricing</a><a class="opt " href="/sovereignty">Sovereignty</a><a class="opt " href="/blog">Blog</a><a href="#early-access" data-wl><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M4 8V4h4M16 4h4v4M20 16v4h-4M8 20H4v-4M9 12h7m-3-3 3 3-3 3"/></svg>Get a key</a><a class="opt lang" href="/fr/privacy" hreflang="fr" lang="fr">FR</a></div></nav>
+<main class="post legal">
+ <div class="kick">Privacy</div>
+ <h1>What we collect, and where it goes.</h1>
+<p class="lead2">Short version: we need your email to give you a key and a record of VM time to bill you. We do not look at what runs in your VMs, and nothing of it is kept once a VM is destroyed.</p>
+<h2>Who is responsible</h2>
+<p>Hangar (trade name Hangar AI) is run by Robin, an independent business (micro-entreprise) established in France. For anything about your data, write to <a href="mailto:hello@usehangar.ai">hello@usehangar.ai</a>.</p>
+<h2>What we collect</h2>
+<ul>
+<li><b>When you ask for a key:</b> your email address, the language of the page, and the date. Your account name is built from your email address.</li>
+<li><b>When you ask for Pro or Sovereign:</b> your email address, and the company and use case if you fill them in.</li>
+<li><b>When you run VMs:</b> for each VM, its size, when it started and stopped, and how long it ran. This is what billing is based on.</li>
+<li><b>Your API key:</b> we store a hash of it, never the key itself. That is why it is shown only once.</li>
+<li><b>Your IP address:</b> used in memory to limit sign-up abuse, for one hour at most. It is never written to disk or to a log.</li>
+<li><b>Emails you send us:</b> kept in our mailbox so we can answer.</li>
+</ul>
+<h2>What we do not collect</h2>
+<ul>
+<li><b>What runs in your VMs.</b> Commands and their output are never logged. Each VM's disk and memory are encrypted with a key that exists only while the VM lives; destroying the VM makes them unreadable. We keep no backup of VM content.</li>
+<li><b>Tracking.</b> This website sets no cookie and runs no analytics.</li>
+</ul>
+<h2>Who else sees it</h2>
+<table class="cmp"><thead><tr><th>Provider</th><th>What for</th><th>What it sees</th></tr></thead><tbody>
+<tr><td>OVH (France)</td><td>The servers that run the VMs and the API</td><td>Hosts everything above. VM content is encrypted on disk.</td></tr>
+<tr><td>Vercel (United States)</td><td>Hosting of this website</td><td>Your IP address and the pages you request. Not your email address: the forms post straight to our API in France.</td></tr>
+<tr><td>Resend (United States, EU region)</td><td>Sending the sign-up email</td><td>Your email address and the content of that email.</td></tr>
+<tr><td>Hostinger (Lithuania)</td><td>Our mailbox and domain name</td><td>Emails you send us.</td></tr>
+<tr><td>Google Fonts (United States)</td><td>The fonts of this website</td><td>Your IP address when the page loads.</td></tr>
+</tbody></table>
+<p>Vercel, Resend and Google are American companies, so the data they handle may be processed outside the European Union. None of them ever sees what runs in your VMs: that stays on the servers in France.</p>
+<h2>How long we keep it</h2>
+<ul>
+<li>A sign-up link you never opened is deleted after 24 hours.</li>
+<li>Your account and email address are kept until you ask us to delete them.</li>
+<li>VM time records are kept as long as accounting rules require.</li>
+</ul>
+<h2>Your rights</h2>
+<p>Under the GDPR you can ask to see, correct, export or delete your data, and object to its use. Write to <a href="mailto:hello@usehangar.ai">hello@usehangar.ai</a>; we answer within a month. You can also complain to the French data protection authority, the <a href="https://www.cnil.fr" rel="noopener">CNIL</a>.</p>
+ <p class="note2" style="margin-top:48px">Last updated: 9 December 2026</p>
+</main>
+<footer class="foot">
+ <div><a class="word" href="/" style="font-style:italic;font-size:22px;color:var(--ink)">hangar</a><p class="note" style="margin-top:12px">VMs for AI agents. Operated from France, on European servers, under EU law.</p></div>
+ <div><b>Product</b><a href="/docs">Docs</a><a href="/pricing">Pricing</a><a href="/docs#mcp">MCP server</a><a href="/ai">For AI agents</a><a href="/status">Status</a><a href="https://github.com/hangarhq/hangar">GitHub</a></div>
+ <div><b>Company</b><a href="/sovereignty">Sovereignty</a><a href="/security">Security</a></div>
+ <div><b>Legal</b><a href="/terms">Terms</a><a href="/privacy">Privacy</a><a>Made in Europe</a></div>
+</footer>
+<script src="/assets/site.js"></script>
+</body>
+</html>

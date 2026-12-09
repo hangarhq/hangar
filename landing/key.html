@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Your API key · Hangar</title>
+<meta name="description" content="Live status of Hangar: website, sign-up and VM API regions in France, checked from your browser.">
+<meta name="robots" content="noindex, nofollow">
+<meta name="referrer" content="no-referrer">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Hangar">
+<meta property="og:locale" content="en_GB">
+<meta property="og:url" content="https://usehangar.ai/status">
+<meta property="og:title" content="Status · Hangar">
+<meta property="og:description" content="Live status of Hangar: website, sign-up and VM API regions in France, checked from your browser.">
+<meta property="og:image" content="https://usehangar.ai/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Hangar: a VM for every AI agent, hosted in Europe">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Status · Hangar">
+<meta name="twitter:description" content="Live status of Hangar: website, sign-up and VM API regions in France, checked from your browser.">
+<meta name="twitter:image" content="https://usehangar.ai/og.png">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Newsreader:ital,opsz,wght@0,6..72,300;0,6..72,400;1,6..72,300;1,6..72,400&family=Geist:wght@400;500;700;800&family=Geist+Mono:wght@400&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/assets/site.css">
+</head>
+<body>
+<nav class="nav"><a class="word" href="/">hangar</a><div class="r"><a class="opt " href="/docs">Docs</a><a class="opt " href="/pricing">Pricing</a><a class="opt " href="/sovereignty">Sovereignty</a><a class="opt " href="/blog">Blog</a><a href="#early-access" data-wl><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M4 8V4h4M16 4h4v4M20 16v4h-4M8 20H4v-4M9 12h7m-3-3 3 3-3 3"/></svg>Get a key</a><a class="opt lang" href="/fr/key" hreflang="fr" lang="fr">FR</a></div></nav>
+<main class="post keypage" id="keypage" data-t='{"kick": "Your account", "h1": "Create your Hangar API key.", "lead": "Your email is confirmed. Create the key now: it is shown once, here, and we only keep a hash of it.", "btn": "Create my API key", "ok": "Here is your key. Copy it now.", "warn": "This is the only time it is shown. Store it in a password manager or your secrets store.", "copy": "Copy", "use": "Add Hangar to Claude Code", "limits": "Free plan during the beta: {n} VM at a time, up to 1 GB and 1 vCPU, each lives {m} minutes at most, and nothing is kept once a VM is destroyed.", "docs": "Read the docs", "docsh": "/docs", "bad": "This link is not valid any more.", "badp": "A link works once and expires after one hour. Ask for a new one, it takes ten seconds.", "again": "Get a new link", "closed": "Sign-ups are closed for now.", "closedp": "Leave your email and we will send your key as soon as a slot opens.", "wl": "Join the waitlist", "work": "Creating your key...", "busy": "Too many attempts from your network. Wait a few minutes and click again: your link is still valid.", "nonet": "Free VMs have no internet access; Pro, on request, includes it.", "net": "We could not reach the API. Check your connection and try again."}'>
+ <div class="kick">Your account</div>
+ <h1>Create your Hangar API key.</h1>
+ <p class="lead2" id="key-lead">Your email is confirmed. Create the key now: it is shown once, here, and we only keep a hash of it.</p>
+ <div id="key-start"><button class="b1" type="button" id="key-go">Create my API key</button><div class="msg" id="key-msg" role="status"></div></div>
+ <div id="key-done" hidden>
+  <div class="keybox"><code id="key-val"></code><button class="b2" type="button" id="key-copy">Copy</button></div>
+  <p class="note2">This is the only time it is shown. Store it in a password manager or your secrets store.</p>
+  <h2>Add Hangar to Claude Code</h2>
+  <div class="keybox cmd"><code id="key-cmd"></code><button class="b2" type="button" id="key-copy2">Copy</button></div>
+  <p class="lead2 small" id="key-limits"></p>
+  <p style="margin-top:28px"><a class="b2" href="/docs">Read the docs</a></p>
+ </div>
+ <div id="key-bad" hidden><a class="b1" href="#early-access" data-wl data-plan="free" id="key-again">Get a new link</a></div>
+</main>
+<footer class="foot">
+ <div><a class="word" href="/" style="font-style:italic;font-size:22px;color:var(--ink)">hangar</a><p class="note" style="margin-top:12px">VMs for AI agents. Operated from France, on European servers, under EU law.</p></div>
+ <div><b>Product</b><a href="/docs">Docs</a><a href="/pricing">Pricing</a><a href="/docs#mcp">MCP server</a><a href="/ai">For AI agents</a><a href="/status">Status</a><a href="https://github.com/hangarhq/hangar">GitHub</a></div>
+ <div><b>Company</b><a href="/sovereignty">Sovereignty</a><a href="/security">Security</a></div>
+ <div><b>Legal</b><a href="/terms">Terms</a><a href="/privacy">Privacy</a><a>Made in Europe</a></div>
+</footer>
+<script src="/assets/site.js"></script>
+</body>
+</html>

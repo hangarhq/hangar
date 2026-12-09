@@ -1,0 +1,77 @@
+# @gethangar/mcp
+
+Disposable Linux microVMs, hosted in Europe 🇪🇺 (servers in France), for your coding agent. The agent runs its code there instead of on your machine: each VM is isolated, ready in about 3 seconds, and nothing is kept once it is destroyed (zero data retention).
+
+You need a Hangar API key (`mvm_...`).
+
+## Guided setup
+
+Run it in a terminal:
+
+```bash
+npx @gethangar/mcp
+```
+
+It checks your key, lets you pick the client (Claude Code, Cursor, Claude Desktop), the tools your agent may use, the default VM size and whether new VMs get internet access, then writes the configuration once you confirm. It can finish with a test flight: a real VM created, used and destroyed in about 5 seconds.
+
+## Manual install
+
+**Claude Code**
+
+```bash
+claude mcp add hangar -e HANGAR_API_KEY=mvm_your_key -- npx -y @gethangar/mcp
+```
+
+**Cursor, Claude Desktop, Le Chat and other MCP clients**: in the MCP servers configuration.
+
+```json
+{
+  "mcpServers": {
+    "hangar": {
+      "command": "npx",
+      "args": ["-y", "@gethangar/mcp"],
+      "env": { "HANGAR_API_KEY": "mvm_your_key" }
+    }
+  }
+}
+```
+
+Node.js 18 or later is required. The package has no dependencies.
+
+Started by an MCP client, the package is the server. Started by hand in a terminal, it is the guided setup.
+
+## Try it
+
+Ask your agent, for example:
+
+> Create a Hangar VM with internet access, clone https://github.com/pallets/click, run the tests and tell me how many pass. Destroy the VM when you are done.
+
+## Tools
+
+| Tool | What it does |
+| --- | --- |
+| `create_vm` | Creates an Ubuntu 24.04 VM (root, Python 3 with pip, git, curl, Docker with Compose, 8 GB disk). Options: `mem_mib` (128 to 8192, default 1024), `vcpus` (0.5 to 4, default 0.5), `internet` (default `false`). |
+| `run_command` | Runs a shell command and returns `exit_code`, `stdout`, `stderr`. |
+| `write_file` | Writes a text file in the VM (up to about 500 KB). |
+| `set_internet` | Opens or cuts internet access on a live VM. |
+| `list_vms` | Lists your current VMs. |
+| `destroy_vm` | Destroys a VM and erases its disk and memory. |
+
+## Good to know
+
+- **Lifetime**: a VM hibernates after 10 minutes without a command (it wakes up by itself on the next one) and is destroyed 30 minutes after creation.
+- **Internet**: off by default. With `internet: true`, the VM can make outbound connections (pip, git, curl) but nothing can connect to it.
+- **Docker**: installed in every VM, it starts on the first `docker` command. To pull an image, create the VM with `internet: true`. Running containers survive hibernation.
+- **Quota**: each key has a maximum number of simultaneous VMs. Destroy the ones you no longer need.
+- **Data**: the disk and memory of each VM are encrypted with a key that only exists while the VM does. Hangar logs neither your commands nor their output. Only usage is recorded (size and duration of VMs).
+- **What the package sends**: only your tool calls, over HTTPS, to `api.usehangar.ai`. The server writes nothing to your machine. The guided setup writes one thing, after you confirm: the Hangar entry in your MCP client's configuration (a backup of the file is kept next to it).
+
+## Environment variables
+
+| Variable | Role |
+| --- | --- |
+| `HANGAR_API_KEY` | Your API key (required). |
+| `HANGAR_URL` | API address, if you host Hangar yourself. Default: `https://api.usehangar.ai`. |
+| `HANGAR_TOOLS` | Comma-separated list of the tools to expose, for example `create_vm,run_command,destroy_vm`. Default: all. |
+| `HANGAR_DEFAULT_MEM_MIB` | Memory of a new VM when the agent does not say. Default: `1024`. |
+| `HANGAR_DEFAULT_INTERNET` | `1` to give new VMs internet access unless the agent says otherwise. Default: off. |

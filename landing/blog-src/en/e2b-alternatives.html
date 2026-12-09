@@ -1,0 +1,197 @@
+<!--{
+ "banner": "ember",
+ "title": "E2B alternatives: which code sandbox fits your AI agents?",
+ "description": "E2B, Daytona, Modal, Vercel Sandbox, Cloudflare, boat, self-hosted Firecracker and Hangar compared on isolation, regions and pricing.",
+ "date": "2026-12-09",
+ "alt": "alternatives-e2b",
+ "tldr": [
+  "Main E2B alternatives: Daytona, Modal Sandboxes, Vercel Sandbox, Cloudflare Sandbox, boat, self-hosted Firecracker, and Hangar.",
+  "Isolation differs: E2B, Vercel and Cloudflare document microVMs; Daytona offers containers or VMs; Modal uses gVisor containers or microVMs.",
+  "Regions differ more than prices: check whether an EU region exists, whether it is the default, and where snapshots go.",
+  "Hangar is in open beta with one region, in France; the others are generally available."
+ ],
+ "sources": [
+  [
+   "E2B, security",
+   "https://e2b.dev/security"
+  ],
+  [
+   "E2B, regions and egress IP ranges",
+   "https://docs.e2b.dev/faq/egress-ip-ranges"
+  ],
+  [
+   "E2B, pricing",
+   "https://e2b.dev/pricing"
+  ],
+  [
+   "Daytona, isolation",
+   "https://www.daytona.io/docs/en/isolation"
+  ],
+  [
+   "Daytona, regions",
+   "https://www.daytona.io/docs/en/regions/"
+  ],
+  [
+   "Daytona, pricing",
+   "https://www.daytona.io/pricing"
+  ],
+  [
+   "Modal, Sandboxes",
+   "https://modal.com/docs/guide/sandboxes"
+  ],
+  [
+   "Modal, region selection",
+   "https://modal.com/docs/guide/region-selection"
+  ],
+  [
+   "Modal, pricing",
+   "https://modal.com/pricing"
+  ],
+  [
+   "Vercel Sandbox",
+   "https://vercel.com/docs/vercel-sandbox"
+  ],
+  [
+   "Vercel Sandbox, regions",
+   "https://vercel.com/docs/sandbox/concepts/regions"
+  ],
+  [
+   "Vercel Sandbox, pricing",
+   "https://vercel.com/docs/sandbox/pricing"
+  ],
+  [
+   "Cloudflare Sandbox SDK, architecture",
+   "https://developers.cloudflare.com/sandbox/concepts/architecture/"
+  ],
+  [
+   "Cloudflare Containers, architecture",
+   "https://developers.cloudflare.com/containers/platform-details/architecture/"
+  ],
+  [
+   "Cloudflare Containers, placement",
+   "https://developers.cloudflare.com/containers/platform-details/placement/"
+  ],
+  [
+   "Cloudflare Containers, pricing",
+   "https://developers.cloudflare.com/containers/pricing/"
+  ],
+  [
+   "boat, compliance",
+   "https://docs.boat.dev/compliance"
+  ],
+  [
+   "boat, isolation",
+   "https://docs.boat.dev/isolation"
+  ],
+  [
+   "boat, pricing",
+   "https://boat.dev/pricing"
+  ],
+  [
+   "Firecracker",
+   "https://firecracker-microvm.github.io/"
+  ]
+ ],
+ "related": [
+  [
+   "Where can AI agent code run with data staying in the EU?",
+   "/blog/run-ai-agent-code-in-the-eu"
+  ],
+  [
+   "How much does an AI agent sandbox cost? Prices compared",
+   "/blog/ai-agent-vm-pricing-compared"
+  ],
+  [
+   "Should AI agent code run in a container or a microVM?",
+   "/blog/microvm-vs-container-ai-agents"
+  ],
+  [
+   "Pricing",
+   "/pricing"
+  ],
+  [
+   "Hangar for AI agents",
+   "/ai"
+  ],
+  [
+   "Sovereignty",
+   "/sovereignty"
+  ]
+ ]
+}-->
+<p>The main alternatives to E2B for running AI agent code are Daytona, Modal Sandboxes, Vercel Sandbox, Cloudflare Sandbox, boat, self-hosting Firecracker yourself, and Hangar. Prices for a small sandbox are in the same range, so the choice usually comes down to isolation technology, where the sandboxes physically run, and which platform you already use.</p>
+<p>All prices below come from each provider's public pricing page, checked on 8 December 2026. Isolation and region details come from each provider's documentation, linked in the sources. Where a provider's documentation does not say something, we write "not stated".</p>
+
+<h2>What should you compare between code sandboxes?</h2>
+<ul>
+<li><strong>Isolation.</strong> A microVM gives each sandbox its own kernel, behind a hypervisor. A container shares the host kernel, with namespaces and limits around it. gVisor sits between the two by intercepting system calls in user space.</li>
+<li><strong>Regions.</strong> Where the sandbox runs, whether an EU region is available on your plan, and where snapshots and images are stored.</li>
+<li><strong>Pricing model.</strong> Per second of provisioned resources, or per second of CPU actually used, plus any monthly plan.</li>
+<li><strong>Fit.</strong> SDKs, persistence, GPU, self-hosting, and how it plugs into your existing stack.</li>
+</ul>
+
+<h2>How do the main options compare?</h2>
+<table>
+<thead><tr><th>Provider</th><th>Isolation</th><th>Where it runs</th><th>Pricing (checked 8 Dec 2026)</th></tr></thead>
+<tbody>
+<tr><td>E2B</td><td>Firecracker microVM per sandbox</td><td>Google Cloud and AWS: 3 US regions, 1 EU (Google Cloud europe-west1), 1 Asia-Pacific; BYOC on Enterprise</td><td>$0.0504 per vCPU-hour + $0.0162 per GB-hour</td></tr>
+<tr><td>Daytona</td><td>Containers, or full VMs with their own kernel, depending on sandbox class</td><td>Shared US and EU regions; dedicated and BYOC regions</td><td>$0.0504 per vCPU-hour + $0.0162 per GiB-hour; $200 free compute</td></tr>
+<tr><td>Modal Sandboxes</td><td>gVisor containers or hardware-virtualized microVMs</td><td>US, EU, Asia-Pacific and more; EU selection costs 1.15× (broad) or 1.75× (narrow)</td><td>$0.00003942 per physical core-second (2 vCPU) + $0.00000667 per GiB-second; $30/month credit on Starter</td></tr>
+<tr><td>Vercel Sandbox</td><td>Firecracker microVM per sandbox</td><td>19 regions, 4 in the EU (Paris, Frankfurt, Stockholm, Dublin); default Washington, D.C.</td><td>$0.128 per Active CPU-hour + $0.0212 per GB-hour of memory (iad1); Pro $20/month as credit</td></tr>
+<tr><td>Cloudflare Sandbox</td><td>VM per sandbox (microVM per container instance)</td><td>Cloudflare network; can be restricted to EU locations by jurisdiction</td><td>Workers Paid $5/month, then $0.000020 per active vCPU-second + $0.0000025 per GiB-second</td></tr>
+<tr><td>boat</td><td>Full VM; hypervisor not stated</td><td>Germany, Finland, France; snapshot copies can be stored outside the EU</td><td>Plans from $20/month; $0.018/hour for 2 vCPU · 4 GB</td></tr>
+<tr><td>Self-hosted Firecracker</td><td>Firecracker microVM on KVM</td><td>Wherever you run it</td><td>Your servers and your team's time</td></tr>
+<tr><td>Hangar</td><td>Firecracker microVM on KVM, network off by default</td><td>Europe: eu-1 (France), open beta</td><td>€0.015 per GB-hour; €0.03/hour for 1 vCPU · 2 GB</td></tr>
+</tbody>
+</table>
+
+<h2>E2B: what is it and who is it for?</h2>
+<p>E2B is a cloud sandbox for AI agents with SDKs to start sandboxes, run code and manage files. Its security page states that every sandbox runs in its own Firecracker microVM with its own kernel, and that managed sandboxes run on Google Cloud and AWS.</p>
+<p><strong>Regions:</strong> US-East-1 (AWS, default for new Hobby and Pro projects), US-West-1 (Google Cloud), US-West-2 (AWS, on request), EU-West-1 (Google Cloud europe-west1, needs a verified payment method) and AP-Southeast-1. A project stays in the region where it was created. Enterprise plans can run E2B in their own cloud account (BYOC), where snapshots and logs stay in your VPC.</p>
+<p><strong>Pricing:</strong> $0.0504 per vCPU-hour and $0.0162 per GB-hour, so about $0.083 an hour for 1 vCPU and 2 GB.</p>
+<p><strong>Fits:</strong> teams that want a widely integrated microVM sandbox, and enterprises that need to run it inside their own cloud.</p>
+
+<h2>Daytona: what is it and who is it for?</h2>
+<p>Daytona offers sandboxes in several classes. Its isolation page describes container sandboxes ("isolated container with dedicated namespaces"), VM sandboxes for Linux and Windows ("full virtual machine with its own kernel"), and GPU sandboxes in containers.</p>
+<p><strong>Regions:</strong> shared US and EU regions for all organisations, dedicated regions managed by Daytona, and custom regions on your own compute.</p>
+<p><strong>Pricing:</strong> the same unit rates as E2B, billed per second, with $200 of free compute on pay-as-you-go.</p>
+<p><strong>Fits:</strong> teams that want to choose between container and VM isolation per workload, or need Windows or GPU sandboxes.</p>
+
+<h2>Modal Sandboxes: what is it and who is it for?</h2>
+<p>Modal is a serverless compute platform; Sandboxes are its environments for untrusted code. Its documentation says they run "as gVisor containers or hardware-virtualized microVMs", without saying which applies when.</p>
+<p><strong>Regions:</strong> broad regions (us, eu, ap) and narrow ones such as eu-west, eu-north and eu-south. Pinning a region adds a multiplier on usage: 1.15× for broad regions, 1.75× for narrow ones.</p>
+<p><strong>Pricing:</strong> $0.00003942 per physical core-second (one core is 2 vCPU) and $0.00000667 per GiB-second, about $0.119 an hour for 1 vCPU and 2 GiB before any region multiplier, with $30 of monthly credit on the Starter plan.</p>
+<p><strong>Fits:</strong> teams already running Python workloads on Modal who want sandboxes next to them.</p>
+
+<h2>Vercel Sandbox: what is it and who is it for?</h2>
+<p>Vercel Sandbox runs untrusted or agent-generated code in Firecracker microVMs, each with its own filesystem and network, with persistent sandboxes, snapshots and drives.</p>
+<p><strong>Regions:</strong> 19, including Paris (cdg1), Frankfurt (fra1), Stockholm (arn1) and Dublin (dub1). The default is iad1 in Washington, D.C. Snapshots are stored in the region of the sandbox that created them; drives default to iad1 unless you set a region.</p>
+<p><strong>Pricing:</strong> Active CPU at $0.128 an hour counts only time the CPU is busy, so waiting on an LLM costs memory only ($0.0212 per GB-hour in iad1). Rates vary by region. Pro is $20 a month, used as credit.</p>
+<p><strong>Fits:</strong> teams on Vercel, and agents that spend most of their time waiting on model calls.</p>
+
+<h2>Cloudflare Sandbox: what is it and who is it for?</h2>
+<p>The Cloudflare Sandbox SDK combines Workers, Durable Objects and Containers. Its architecture page states that each sandbox runs in its own VM; the Containers documentation says each instance runs in a microVM with its own kernel.</p>
+<p><strong>Regions:</strong> Cloudflare picks a location based on routing and capacity. A jurisdiction setting can restrict instances to EU locations, but the documentation notes it does not control where images or snapshots are stored.</p>
+<p><strong>Pricing:</strong> Workers Paid at $5 a month includes 375 vCPU-minutes and 25 GiB-hours; beyond that, CPU is billed on active use only.</p>
+<p><strong>Fits:</strong> teams already building on Workers.</p>
+
+<h2>boat: what is it and who is it for?</h2>
+<p>boat runs each sandbox as a full VM. Its documentation says memory is not kept when a VM stops, and that outbound network is open by default.</p>
+<p><strong>Regions:</strong> machines in Germany, Finland and France. Its compliance page states that "Snapshot copies can be stored outside the EU". SOC 2 is in progress.</p>
+<p><strong>Pricing:</strong> plans from $20 a month; the smallest VM, 2 vCPU and 4 GB, is $0.018 an hour, and 4 vCPU and 8 GB is $0.036.</p>
+<p><strong>Fits:</strong> teams that want full VMs on European machines at a low hourly rate, and can accept larger minimum sizes and the snapshot policy.</p>
+
+<h2>Should you self-host Firecracker?</h2>
+<p>Firecracker is open source (Apache 2.0), built by AWS, and uses KVM to create microVMs. It is what E2B and Vercel Sandbox document using. Running it yourself gives you full control over location, data and network, on your own hardware.</p>
+<p>The cost is everything around it: images, networking, snapshots, scheduling across hosts, monitoring, upgrades and on-call. It fits teams with strict requirements and the infrastructure skills to run it.</p>
+
+<h2>Where does Hangar fit?</h2>
+<p>Hangar gives each AI agent a Firecracker microVM on KVM with its own Linux kernel and disk. The network is off by default and opened only if you ask for it when the VM is created. On our proof of concept, waking a hibernated VM took about 25 ms, and a new VM was ready about 3 s after the API call (measured with up to 250 VMs on one server, 8 December 2026).</p>
+<p>It runs on servers we operate in France, under European law. To be clear about its limits today:</p>
+<ul>
+<li>It is in <strong>open beta</strong>: free API keys are self-service, and free VMs have no internet access.</li>
+<li>There is <strong>one region</strong>, eu-1 in France. A second EU region, eu-2, opens next. No region outside Europe.</li>
+<li>There are <strong>no GPUs</strong>.</li>
+</ul>
+<p>Pricing is €0.015 per GB-hour while a VM runs, 1 vCPU per 2 GB, billed per second: from nano (0.5 vCPU · 1 GB, €0.015/hour) to large (4 vCPU · 8 GB, €0.12/hour). Paused VMs are free; after 10 minutes they hibernate to disk at €0.05 per GB-month. A free tier gives 20 VM-hours a month; Pro is €19 a month, all of it usage credit.</p>
+<p>It fits teams that want VM isolation for agents with execution kept in France. If you need GPUs, many regions or general availability today, the options above are a better match for now. If Hangar fits, <a href="https://usehangar.ai/#early-access">get a free API key</a>.</p>

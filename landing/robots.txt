@@ -1,0 +1,25 @@
+# Moteurs de recherche, recherche IA et agents qui lisent une page pour un utilisateur : autorisés
+User-agent: OAI-SearchBot
+User-agent: ChatGPT-User
+User-agent: Claude-SearchBot
+User-agent: Claude-User
+User-agent: PerplexityBot
+User-agent: Perplexity-User
+User-agent: MistralAI-User
+User-agent: DuckAssistBot
+Allow: /
+Disallow: /api/
+
+# Entraînement des modèles : autorisé, pour que les assistants connaissent Hangar hors ligne
+User-agent: GPTBot
+User-agent: ClaudeBot
+User-agent: Google-Extended
+User-agent: Applebot-Extended
+Allow: /
+Disallow: /api/
+
+User-agent: *
+Allow: /
+Disallow: /api/
+
+Sitemap: https://usehangar.ai/sitemap.xml

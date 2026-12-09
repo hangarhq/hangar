@@ -1,0 +1,198 @@
+#!/usr/bin/env node
+// Hangar MCP server (stdio). No dependencies: line-delimited JSON-RPC on stdin/stdout,
+// and the Hangar API over HTTPS with Node's fetch. Nothing is written to the local disk.
+const VERSION = "0.2.1";
+const DEFAULT_URL = "https://api.usehangar.ai";
+const URL_BASE = (process.env.HANGAR_URL || DEFAULT_URL).replace(/\/+$/, "");
+// Defaults chosen during setup (npx @gethangar/mcp): the agent can still override them per VM.
+const DEFAULT_MEM = Math.min(8192, Math.max(128, parseInt(process.env.HANGAR_DEFAULT_MEM_MIB, 10) || 1024));
+const DEFAULT_INTERNET = /^(1|true|yes|on)$/i.test(process.env.HANGAR_DEFAULT_INTERNET || "");
+const API_KEY = process.env.HANGAR_API_KEY || "";
+const PROTOCOLS = ["2025-06-18", "2025-03-26", "2024-11-05"];
+
+async function api(method, path, body, timeoutS = 120) {
+  if (!API_KEY) throw new Error("HANGAR_API_KEY is missing: add your Hangar key to the MCP server configuration.");
+  let res;
+  try {
+    res = await fetch(URL_BASE + path, {
+      method,
+      headers: { Authorization: `Bearer ${API_KEY}`, "Content-Type": "application/json" },
+      body: body === undefined ? undefined : JSON.stringify(body),
+      signal: AbortSignal.timeout(timeoutS * 1000),
+    });
+  } catch (e) {
+    throw new Error(e.name === "TimeoutError" ? `Hangar did not answer within ${timeoutS} s.` : `Hangar is unreachable (${URL_BASE}): ${e.message}`);
+  }
+  const text = await res.text();
+  let data;
+  try { data = JSON.parse(text); } catch { data = { error: text.slice(0, 300) }; }
+  if (!res.ok) {
+    const hint = res.status === 401 ? " Unknown or revoked API key."
+      : res.status === 429 ? " Destroy a VM you no longer need (destroy_vm), then retry."
+      : res.status === 503 && /ne répond plus/.test(data.error || "") ? " The VM no longer answers (saturated or crashed from inside): destroy it and create a new one."
+      : res.status === 404 ? " The VM may have been destroyed (30 minute lifetime): create a new one."
+      : "";
+    throw new Error(`Hangar ${res.status}: ${data.error || "error"}.${hint}`);
+  }
+  return data;
+}
+
+const str = (description) => ({ type: "string", description });
+const ALL_TOOLS = [
+  {
+    name: "create_vm",
+    short: "start a new microVM",
+    description: "Creates an isolated Linux microVM hosted in Europe, on servers in France (Ubuntu 24.04, root, Python 3 with pip and venv, git, curl, " +
+      "Docker with Compose and Buildx, 8 GB disk). " +
+      "It is ready in about 3 seconds and returns its id. " +
+      (DEFAULT_INTERNET ? "Internet access is on by default. " : "Internet access is off by default; set_internet can open it later. ") +
+      "The VM is destroyed automatically 30 minutes after creation and nothing is kept: " +
+      "copy out what you need before that, and call destroy_vm as soon as you are done.",
+    inputSchema: { type: "object", additionalProperties: false, properties: {
+      mem_mib: { type: "integer", minimum: 128, maximum: 8192, description: `Memory in MiB (default ${DEFAULT_MEM}). Use 2048 or more for Docker or a build.` },
+      vcpus: { type: "number", minimum: 0.5, maximum: 4, description: "Number of vCPUs (default 0.5). Use 2 for builds or heavy test suites." },
+      internet: { type: "boolean", description: `true to allow outbound internet access (pip install, git clone, docker pull). Default: ${DEFAULT_INTERNET}.` },
+    } },
+    run: (a) => api("POST", "/vms", { mem_mib: a.mem_mib ?? DEFAULT_MEM, internet: a.internet ?? DEFAULT_INTERNET, ...(a.vcpus ? { vcpus: a.vcpus } : {}) }),
+  },
+  {
+    name: "run_command",
+    short: "run shell commands as root",
+    description: "Runs a shell command (bash, as root) in a microVM and returns exit_code, stdout and stderr. " +
+      "Each call is a new shell: the working directory and variables are not kept between calls, " +
+      "but files are. Chain with && or use absolute paths. " +
+      "stdout is limited to its last 100,000 characters.",
+    inputSchema: { type: "object", additionalProperties: false, required: ["vm_id", "cmd"], properties: {
+      vm_id: str("Id returned by create_vm."),
+      cmd: str("Command to run, for example: cd /root/project && python3 -m pytest -q"),
+      timeout: { type: "integer", minimum: 1, maximum: 1800, description: "Maximum duration in seconds (default 60)." },
+    } },
+    run: (a) => api("POST", `/vms/${encodeURIComponent(a.vm_id)}/exec`, { cmd: a.cmd, timeout: a.timeout ?? 60 }, (a.timeout ?? 60) + 20),
+  },
+  {
+    name: "write_file",
+    short: "write files without escaping",
+    description: "Writes a text file in a microVM (creates parent folders, replaces the file if it exists). " +
+      "Safer than echo or a heredoc in run_command: the content is sent as is, with no escaping. " +
+      "Limit: about 500 KB per file.",
+    inputSchema: { type: "object", additionalProperties: false, required: ["vm_id", "path", "content"], properties: {
+      vm_id: str("Id returned by create_vm."),
+      path: str("Absolute path in the VM, for example /root/project/main.py"),
+      content: str("Full content of the file."),
+    } },
+    run: async (a) => {
+      const q = (s) => `'${String(s).replace(/'/g, `'\\''`)}'`;
+      const b64 = Buffer.from(a.content, "utf8").toString("base64");
+      if (b64.length > 700_000) throw new Error("File too large (about 500 KB at most): split it or generate it inside the VM.");
+      const exec = (cmd) => api("POST", `/vms/${encodeURIComponent(a.vm_id)}/exec`, { cmd, timeout: 30 }, 50);
+      const check = (r) => { if (r.exit_code !== 0) throw new Error(`Write failed: ${r.stderr.trim() || "code " + r.exit_code}`); return r; };
+      // Sent in chunks: a command cannot exceed 128 KB (kernel limit on one argument).
+      const tmp = q(a.path + ".hangar-upload");
+      check(await exec(`mkdir -p "$(dirname ${q(a.path)})" && : > ${tmp}`));
+      for (let i = 0; i < b64.length; i += 60_000) check(await exec(`printf %s ${b64.slice(i, i + 60_000)} >> ${tmp}`));
+      const r = check(await exec(`base64 -d ${tmp} > ${q(a.path)} && rm -f ${tmp} && wc -c < ${q(a.path)}`));
+      return { path: a.path, bytes: Number(r.stdout.trim()) };
+    },
+  },
+  {
+    name: "set_internet",
+    short: "open or cut internet on a live VM",
+    description: "Opens or cuts outbound internet access of an existing microVM, without recreating it. " +
+      "Use it when a VM created without internet needs pip install, git clone or docker pull, and cut it again afterwards if you can.",
+    inputSchema: { type: "object", additionalProperties: false, required: ["vm_id", "enabled"], properties: {
+      vm_id: str("Id returned by create_vm."),
+      enabled: { type: "boolean", description: "true to open outbound access, false to cut it." },
+    } },
+    run: (a) => api("POST", `/vms/${encodeURIComponent(a.vm_id)}/internet`, { enabled: a.enabled === true }),
+  },
+  {
+    name: "list_vms",
+    short: "see what is running",
+    description: "Lists your current microVMs with their state (running, paused, hibernated), size and age. " +
+      "A hibernated VM wakes up by itself on the next run_command. " +
+      "responsive: false means the last command could not get in (the VM is saturated or crashed from inside): destroy it.",
+    inputSchema: { type: "object", additionalProperties: false, properties: {} },
+    run: () => api("GET", "/vms"),
+  },
+  {
+    name: "destroy_vm",
+    short: "erase a VM when done",
+    description: "Destroys a microVM and permanently erases its disk and memory. " +
+      "Call it as soon as the work is done: it frees your quota of simultaneous VMs.",
+    inputSchema: { type: "object", additionalProperties: false, required: ["vm_id"], properties: {
+      vm_id: str("Id returned by create_vm."),
+    } },
+    run: (a) => api("DELETE", `/vms/${encodeURIComponent(a.vm_id)}`),
+  },
+];
+
+// HANGAR_TOOLS (comma-separated names) restricts what the agent sees; unknown names are ignored.
+const WANTED = (process.env.HANGAR_TOOLS || "").split(",").map((t) => t.trim()).filter(Boolean);
+const TOOLS = WANTED.length && ALL_TOOLS.some((t) => WANTED.includes(t.name)) ? ALL_TOOLS.filter((t) => WANTED.includes(t.name)) : ALL_TOOLS;
+
+function send(msg) { process.stdout.write(JSON.stringify(msg) + "\n"); }
+
+async function handle(msg) {
+  const { id, method, params = {} } = msg;
+  const reply = (result) => id !== undefined && send({ jsonrpc: "2.0", id, result });
+  const fail = (code, message) => id !== undefined && send({ jsonrpc: "2.0", id, error: { code, message } });
+  switch (method) {
+    case "initialize":
+      return reply({
+        protocolVersion: PROTOCOLS.includes(params.protocolVersion) ? params.protocolVersion : PROTOCOLS[0],
+        capabilities: { tools: {} },
+        serverInfo: { name: "hangar", version: VERSION },
+        instructions: "Hangar provides disposable Linux microVMs hosted in Europe (France). Create a VM with create_vm, " +
+          "work in it with run_command and write_file, then destroy it with destroy_vm. " +
+          "A VM lives 30 minutes at most and nothing is kept once it is destroyed.",
+      });
+    case "ping":
+      return reply({});
+    case "tools/list":
+      return reply({ tools: TOOLS.map(({ name, description, inputSchema }) => ({ name, description, inputSchema })) });
+    case "tools/call": {
+      const tool = TOOLS.find((t) => t.name === params.name);
+      if (!tool) return fail(-32602, `unknown tool: ${params.name}`);
+      const args = params.arguments || {};
+      const missing = (tool.inputSchema.required || []).filter((k) => args[k] === undefined || args[k] === "");
+      try {
+        if (missing.length) throw new Error(`missing argument(s): ${missing.join(", ")}`);
+        const out = await tool.run(args);
+        return reply({ content: [{ type: "text", text: JSON.stringify(out, null, 1) }] });
+      } catch (e) {
+        return reply({ content: [{ type: "text", text: e.message }], isError: true });
+      }
+    }
+    default:
+      if (id !== undefined) fail(-32601, `unknown method: ${method}`);   // notifications are ignored
+  }
+}
+
+if (process.argv.includes("--version")) { console.log(VERSION); process.exit(0); }
+// Started by hand in a terminal (or with "init"): interactive setup. Started by an MCP client: the server.
+if (process.argv.includes("init") || (process.stdin.isTTY && process.stdout.isTTY)) {
+  if (!process.stdin.isTTY || !process.stdout.isTTY) {
+    console.error("hangar-mcp init needs an interactive terminal.\nClaude Code: claude mcp add hangar -e HANGAR_API_KEY=your_key -- npx -y @gethangar/mcp");
+    process.exit(1);
+  }
+  const { setup } = await import("./setup.js");
+  await setup({ version: VERSION, urlBase: URL_BASE, defaultUrl: DEFAULT_URL, tools: ALL_TOOLS.map(({ name, short }) => ({ name, short })) });
+  process.exit(process.exitCode ?? 0);
+}
+let buffer = "", pending = 0, closed = false;
+const done = () => { if (closed && pending === 0) process.exit(0); };
+process.stdin.setEncoding("utf8");
+process.stdin.on("data", (chunk) => {
+  buffer += chunk;
+  let nl;
+  while ((nl = buffer.indexOf("\n")) >= 0) {
+    const line = buffer.slice(0, nl).trim();
+    buffer = buffer.slice(nl + 1);
+    if (!line) continue;
+    let msg;
+    try { msg = JSON.parse(line); } catch { send({ jsonrpc: "2.0", id: null, error: { code: -32700, message: "invalid JSON" } }); continue; }
+    pending++;
+    handle(msg).catch((e) => console.error("hangar-mcp:", e.message)).finally(() => { pending--; done(); });
+  }
+});
+process.stdin.on("end", () => { closed = true; done(); });

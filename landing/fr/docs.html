@@ -1,0 +1,188 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Docs · Exécuter du code d'agent IA dans une microVM · Hangar</title>
+<meta name="description" content="Démarrage rapide avec Hangar : connectez votre agent par MCP ou npm, créez une microVM, lancez des commandes, mettez-la en pause, détruisez-la.">
+<link rel="canonical" href="https://usehangar.ai/fr/docs">
+<link rel="alternate" hreflang="en" href="https://usehangar.ai/docs">
+<link rel="alternate" hreflang="fr" href="https://usehangar.ai/fr/docs">
+<link rel="alternate" hreflang="x-default" href="https://usehangar.ai/docs">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Hangar">
+<meta property="og:locale" content="fr_FR">
+<meta property="og:url" content="https://usehangar.ai/fr/docs">
+<meta property="og:title" content="Docs · Exécuter du code d'agent IA dans une microVM · Hangar">
+<meta property="og:description" content="Démarrage rapide avec Hangar : connectez votre agent par MCP ou npm, créez une microVM, lancez des commandes, mettez-la en pause, détruisez-la.">
+<meta property="og:image" content="https://usehangar.ai/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Hangar : une VM pour chaque agent IA, hébergée en Europe">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Docs · Exécuter du code d'agent IA dans une microVM · Hangar">
+<meta name="twitter:description" content="Démarrage rapide avec Hangar : connectez votre agent par MCP ou npm, créez une microVM, lancez des commandes, mettez-la en pause, détruisez-la.">
+<meta name="twitter:image" content="https://usehangar.ai/og.png">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Newsreader:ital,opsz,wght@0,6..72,300;0,6..72,400;1,6..72,300;1,6..72,400&family=Geist:wght@400;500;700;800&family=Geist+Mono:wght@400&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/assets/site.css">
+<script type="application/ld+json">{"@context": "https://schema.org", "@graph": [{"@type": "WebPage", "@id": "https://usehangar.ai/fr/docs#page", "url": "https://usehangar.ai/fr/docs", "name": "Docs · Exécuter du code d'agent IA dans une microVM · Hangar", "description": "Démarrage rapide avec Hangar : connectez votre agent par MCP ou npm, créez une microVM, lancez des commandes, mettez-la en pause, détruisez-la.", "inLanguage": "fr", "isPartOf": {"@id": "https://usehangar.ai/#site"}, "publisher": {"@id": "https://usehangar.ai/#org"}}, {"@type": "BreadcrumbList", "itemListElement": [{"@type": "ListItem", "position": 1, "name": "Accueil", "item": "https://usehangar.ai/fr/"}, {"@type": "ListItem", "position": 2, "name": "Docs", "item": "https://usehangar.ai/fr/docs"}]}]}</script>
+</head>
+<body>
+<nav class="nav"><a class="word" href="/fr/">hangar</a><div class="r"><a class="opt cur" href="/fr/docs">Docs</a><a class="opt " href="/fr/pricing">Tarifs</a><a class="opt " href="/fr/sovereignty">Souveraineté</a><a class="opt " href="/fr/blog">Blog</a><a href="#early-access" data-wl><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M4 8V4h4M16 4h4v4M20 16v4h-4M8 20H4v-4M9 12h7m-3-3 3 3-3 3"/></svg>Obtenir une clé</a><a class="opt lang" href="/docs" hreflang="en" lang="en">EN</a></div></nav>
+<div class="docs">
+ <nav>
+  <b>Premiers pas</b><a class="cur" href="#quick">Démarrage rapide</a><a href="#keys">Clés d'API</a><a href="#first">Première tâche</a>
+  <b>Guides</b><a href="#vm">Contenu d'une VM</a><a href="#life">Cycle de vie</a><a href="#docker">Docker</a><a href="#files">Fichiers</a><a href="#network">Réseau</a><a href="#data">Rétention des données</a>
+  <b>Référence</b><a href="#tools">Outils MCP</a><a href="#rest">API REST</a><a href="#errors">Erreurs</a><a href="#limits">Limites</a>
+ </nav>
+ <article>
+  <h1 id="quick">Démarrage rapide : donnez à votre agent IA sa propre microVM</h1>
+  <p>Hangar donne à votre agent de code sa propre machine Linux, hébergée en France. L'agent y exécute son code au lieu de le faire sur votre poste. L'installation prend deux minutes environ : ajoutez le serveur MCP à votre agent et donnez-lui une clé d'API Hangar.</p>
+
+  <h2>1. Ajouter le serveur MCP</h2>
+  <div class="blk"><div class="bar"><span>Claude Code</span><span>Cursor, Claude Desktop, Le Chat</span><button type="button">Copier</button></div>
+<pre>claude mcp add hangar -e HANGAR_API_KEY=mvm_... -- npx -y @gethangar/mcp</pre>
+<pre>{
+  <span class="s">"mcpServers"</span>: {
+    <span class="s">"hangar"</span>: {
+      <span class="s">"command"</span>: <span class="s">"npx"</span>,
+      <span class="s">"args"</span>: [<span class="s">"-y"</span>, <span class="s">"@gethangar/mcp"</span>],
+      <span class="s">"env"</span>: { <span class="s">"HANGAR_API_KEY"</span>: <span class="s">"mvm_..."</span> }
+    }
+  }
+}</pre></div>
+  <p>Le paquet demande Node.js 18 ou plus récent. Il n'a aucune dépendance, n'écrit rien sur votre machine et ne parle qu'à <code>api.usehangar.ai</code>, en HTTPS.</p>
+
+  <h2 id="keys">2. Obtenir une clé d'API</h2>
+  <p><a href="#early-access" data-wl style="text-decoration:underline">Obtenez une clé d'API gratuite</a> : laissez votre e-mail, confirmez le lien, et la clé s'affiche. Une clé ressemble à <code>mvm_...</code> et n'est affichée qu'une fois : gardez-la dans la configuration de votre client MCP ou dans un gestionnaire de secrets. Chaque clé a un quota de VM pouvant exister en même temps (1 en offre gratuite, 5 en Pro). En offre gratuite, les VM n'ont pas d'accès Internet : l'exemple ci-dessous, qui clone un dépôt, demande l'offre Pro, ouverte sur demande.</p>
+
+  <h2 id="first">3. Donner une première tâche à votre agent</h2>
+  <div class="blk"><div class="bar"><span>Prompt</span><button type="button">Copier</button></div>
+<pre>Crée une VM Hangar avec accès Internet, clone https://github.com/pallets/click,
+lance sa suite de tests et dis-moi combien passent. Détruis la VM à la fin.</pre></div>
+  <p class="note2">Une VM n'a pas d'accès Internet, sauf si l'agent le demande à la création. Voir <a href="#network" style="text-decoration:underline">Réseau</a>.</p>
+
+  <h2 id="vm">Contenu d'une VM</h2>
+  <p>Chaque VM est une microVM Firecracker avec son propre noyau, isolée des autres VM et de l'hôte. Vous y êtes root.</p>
+  <table>
+   <tr><th>Système</th><td>Ubuntu 24.04, Linux 6.1, x86_64</td></tr>
+   <tr><th>Outils</th><td>Python 3.12 avec pip et venv, git, curl, Docker avec Compose et Buildx. Installez le reste avec <code>apt</code> ou <code>pip</code>.</td></tr>
+   <tr><th>Mémoire</th><td>De 128 Mio à 8 Gio, 1 Gio par défaut</td></tr>
+   <tr><th>CPU</th><td>De 0,5 à 4 vCPU, 0,5 par défaut</td></tr>
+   <tr><th>Disque</th><td>8 Go</td></tr>
+   <tr><th>Prête en</th><td>3 secondes environ entre l'appel d'API et un shell utilisable</td></tr>
+  </table>
+
+  <h2 id="life">Cycle de vie</h2>
+  <p>Une VM est jetable. Elle passe par ces états :</p>
+  <table>
+   <tr><th>running</th><td>En exécution ou prête. Facturée.</td></tr>
+   <tr><th>paused</th><td>Figée en mémoire, reprend en 1 ms environ.</td></tr>
+   <tr><th>hibernated</th><td>Mémoire écrite sur son disque chiffré puis libérée. Automatique après 10 minutes sans commande. La commande suivante la réveille en 25 ms environ, avec tous ses processus encore en marche.</td></tr>
+   <tr><th>destroyed</th><td>Disparue, avec son disque et sa mémoire. Quand vous la détruisez, et automatiquement 30 minutes après sa création.</td></tr>
+  </table>
+  <p>Seul le temps d'exécution est facturé, à la seconde. Récupérez ce dont vous avez besoin avant la destruction : rien n'est récupérable ensuite.</p>
+
+  <h2 id="docker">Docker</h2>
+  <p>Docker est installé dans chaque VM et démarre à la première commande <code>docker</code> : une VM qui ne s'en sert pas ne paie ni temps de démarrage ni mémoire. <code>docker run</code>, <code>docker build</code>, les ports publiés et <code>docker compose</code> fonctionnent, et les conteneurs en marche survivent à une hibernation.</p>
+  <p>Créez la VM avec accès Internet pour tirer des images, et donnez-lui au moins 2 Gio de mémoire et 2 vCPU pour les builds. Les images viennent du registre que vous choisissez ; Docker Hub, celui par défaut, est un service américain.</p>
+
+  <h2 id="files">Fichiers</h2>
+  <p>L'outil <code>write_file</code> écrit un fichier texte de 500 Ko environ au plus, en créant les dossiers parents. Lisez les fichiers avec <code>run_command</code> et <code>cat</code>. Chaque commande s'exécute dans un nouveau shell : les fichiers restent d'une commande à l'autre, pas le répertoire courant ni les variables d'environnement.</p>
+
+  <h2 id="network">Réseau</h2>
+  <p>Par défaut, une VM n'a aucun accès réseau. Créée avec <code>internet: true</code>, elle peut ouvrir des connexions sortantes (pip, git, apt, docker pull). Dans les deux cas :</p>
+  <ul>
+   <li>rien sur Internet ne peut se connecter à une VM ;</li>
+   <li>une VM ne peut joindre ni les autres VM ni l'hôte ;</li>
+   <li>le port 25 sortant (envoi direct d'e-mails) est fermé.</li>
+  </ul>
+  <p>L'accès Internet se choisit à la création et ne change plus ensuite. Les listes de domaines autorisés et les URL publiques ne sont pas encore disponibles.</p>
+
+  <h2 id="data">Rétention des données</h2>
+  <p>Hangar ne garde rien de ce qui tourne dans une VM une fois celle-ci détruite.</p>
+  <ul>
+   <li><b>Chiffrement par VM.</b> Le disque, la mémoire hibernée et la console vivent dans un volume chiffré en AES-XTS 512. La clé est aléatoire, détenue par le noyau seul tant que la VM existe, jamais écrite sur disque et jamais conservée par notre logiciel.</li>
+   <li><b>Effacement par perte de la clé.</b> Détruire la VM jette la clé. Ce qui reste sur le disque physique est illisible, pour nous comme pour quiconque détiendrait le disque.</li>
+   <li><b>Aucune copie annexe.</b> L'hôte n'a pas de swap et n'écrit aucune image mémoire en cas de plantage. Les commandes et leurs sorties ne sont jamais journalisées.</li>
+   <li><b>Redémarrer, c'est effacer.</b> Si notre service s'arrête ou plante, toutes les VM sont détruites.</li>
+  </ul>
+  <p>Ce que nous gardons : les données de facturation (nom de la clé, identifiant de VM, mémoire, vCPU, début, fin, temps d'exécution) et la méthode, le chemin et le code HTTP de chaque appel d'API.</p>
+  <p class="note2">Les limites à connaître. Tant qu'une VM tourne, sa mémoire est en clair sur l'hôte : un administrateur de l'hôte pourrait techniquement la lire, et une commande peut rester brièvement dans la mémoire de notre service après son exécution. Hangar ne couvre que le bac à sable : ce que votre agent envoie à son fournisseur de modèle suit les règles de rétention de ce fournisseur.</p>
+
+  <h2 id="tools">Outils MCP</h2>
+  <table>
+   <tr><th>create_vm</th><td>Crée une VM et renvoie son <code>id</code>. Options : <code>mem_mib</code> (128 à 8192, défaut 1024), <code>vcpus</code> (0,5 à 4, défaut 0,5), <code>internet</code> (défaut false).</td></tr>
+   <tr><th>run_command</th><td>Exécute une commande shell en root. Arguments : <code>vm_id</code>, <code>cmd</code>, <code>timeout</code> en secondes (défaut 60, jusqu'à 1800). Renvoie <code>exit_code</code>, <code>stdout</code>, <code>stderr</code>.</td></tr>
+   <tr><th>write_file</th><td>Écrit un fichier texte. Arguments : <code>vm_id</code>, <code>path</code>, <code>content</code>.</td></tr>
+   <tr><th>list_vms</th><td>Liste vos VM avec leur état, leur taille et leur âge.</td></tr>
+   <tr><th>destroy_vm</th><td>Détruit une VM et libère votre quota. Argument : <code>vm_id</code>.</td></tr>
+  </table>
+  <p>Pour pointer le serveur MCP vers un autre déploiement, définissez <code>HANGAR_URL</code>.</p>
+
+  <h2 id="rest">API REST</h2>
+  <p>Le serveur MCP est un client léger de cette API. Adresse de base : <code>https://api.usehangar.ai</code>. Envoyez votre clé dans l'en-tête <code>Authorization: Bearer</code>, et des corps JSON de 1 Mo au plus.</p>
+  <div class="blk"><div class="bar"><span>curl</span><button type="button">Copier</button></div>
+<pre><span class="c"># créer une VM</span>
+curl -X POST https://api.usehangar.ai/vms \
+  -H "Authorization: Bearer $HANGAR_API_KEY" \
+  -d '{"mem_mib": 2048, "vcpus": 1, "internet": true}'
+
+<span class="c"># y exécuter une commande</span>
+curl -X POST https://api.usehangar.ai/vms/VM_ID/exec \
+  -H "Authorization: Bearer $HANGAR_API_KEY" \
+  -d '{"cmd": "python3 -c \"print(6*7)\"", "timeout": 60}'
+
+<span class="c"># la détruire</span>
+curl -X DELETE https://api.usehangar.ai/vms/VM_ID \
+  -H "Authorization: Bearer $HANGAR_API_KEY"</pre></div>
+  <table>
+   <tr><th>GET /me</th><td>Le nom de votre clé, son quota et votre nombre de VM.</td></tr>
+   <tr><th>POST /vms</th><td>Crée une VM. Corps : <code>mem_mib</code>, <code>vcpus</code>, <code>internet</code>, tous facultatifs.</td></tr>
+   <tr><th>GET /vms</th><td>Liste vos VM.</td></tr>
+   <tr><th>GET /vms/{id}</th><td>Une VM : état, taille, dates, temps d'exécution.</td></tr>
+   <tr><th>POST /vms/{id}/exec</th><td>Exécute une commande. Corps : <code>cmd</code>, <code>timeout</code>. Réveille d'abord une VM en pause ou hibernée.</td></tr>
+   <tr><th>POST /vms/{id}/pause</th><td>Fige la VM en mémoire.</td></tr>
+   <tr><th>POST /vms/{id}/hibernate</th><td>Écrit la mémoire sur le disque chiffré et la libère.</td></tr>
+   <tr><th>POST /vms/{id}/resume</th><td>Réveille après une pause ou une hibernation.</td></tr>
+   <tr><th>DELETE /vms/{id}</th><td>Détruit la VM.</td></tr>
+   <tr><th>GET /usage</th><td>L'usage facturé de votre clé : sessions, heures de VM, Go-heures.</td></tr>
+  </table>
+
+  <h2 id="errors">Erreurs</h2>
+  <p>Les erreurs sont des objets JSON avec un message <code>error</code>.</p>
+  <table>
+   <tr><th>400</th><td>Corps ou paramètre invalide.</td></tr>
+   <tr><th>401</th><td>Clé absente, inconnue ou révoquée.</td></tr>
+   <tr><th>404</th><td>VM inconnue. Elle a peut-être atteint ses 30 minutes de vie.</td></tr>
+   <tr><th>409</th><td>L'état de la VM ne permet pas cette opération.</td></tr>
+   <tr><th>413</th><td>Corps de plus de 1 Mo.</td></tr>
+   <tr><th>429</th><td>Votre quota de VM simultanées est atteint. Détruisez-en une et réessayez.</td></tr>
+   <tr><th>503</th><td>La plateforme est pleine. Réessayez plus tard.</td></tr>
+   <tr><th>504</th><td>La commande a dépassé son délai.</td></tr>
+  </table>
+
+  <h2 id="limits">Limites</h2>
+  <p>Hangar est une bêta qui tourne sur un serveur à Strasbourg, en France. Aujourd'hui :</p>
+  <ul>
+   <li>une VM vit 30 minutes au plus et ne survit pas à un redémarrage de notre service ;</li>
+   <li>Linux uniquement, pas de GPU, pas de virtualisation imbriquée ;</li>
+   <li>la sortie d'une commande est limitée aux 100 000 derniers caractères de <code>stdout</code> et aux 20 000 de <code>stderr</code> ;</li>
+   <li>pas encore de SDK : utilisez le serveur MCP ou l'API REST ;</li>
+   <li>pas encore d'URL publiques, de SSH entrant ni de bureau graphique ;</li>
+   <li>pas encore de certification ni d'audit externe.</li>
+  </ul>
+ </article>
+</div>
+
+<footer class="foot">
+ <div><a class="word" href="/fr/" style="font-style:italic;font-size:22px;color:var(--ink)">hangar</a><p class="note" style="margin-top:12px">Des VM pour les agents IA. Exploitées depuis la France, sur des serveurs européens, sous droit européen.</p></div>
+ <div><b>Produit</b><a href="/fr/docs">Docs</a><a href="/fr/pricing">Tarifs</a><a href="/fr/docs#mcp">Serveur MCP</a><a href="/fr/ai">Pour les agents IA</a><a href="/fr/status">État des services</a><a href="https://github.com/hangarhq/hangar">GitHub</a></div>
+ <div><b>Société</b><a href="/fr/sovereignty">Souveraineté</a><a href="/fr/security">Sécurité</a></div>
+ <div><b>Juridique</b><a href="/fr/terms">Conditions</a><a href="/fr/privacy">Confidentialité</a><a>Fabriqué en Europe</a></div>
+</footer>
+<script src="/assets/site.js"></script>
+</body>
+</html>

@@ -1,0 +1,21 @@
+# HTTPS devant l'API Hangar (certificat obtenu et renouvelé automatiquement par Caddy).
+# Installation : sudo apt-get install -y caddy && sudo cp Caddyfile /etc/caddy/Caddyfile && sudo systemctl reload caddy
+# Aucun journal d'accès : Caddy n'en écrit pas par défaut, et il ne voit jamais le contenu en clair sur disque.
+api.usehangar.ai {
+	request_body {
+		max_size 1MB
+	}
+	# Archive du paquet MCP, pour l'installer sans passer par npm :
+	#   npx -y --package https://api.usehangar.ai/hangar-mcp.tgz hangar-mcp
+	handle /hangar-mcp.tgz {
+		root * /var/www/hangar
+		file_server
+	}
+	handle {
+		reverse_proxy 127.0.0.1:8080
+	}
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		-Server
+	}
+}

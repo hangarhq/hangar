@@ -1,0 +1,170 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Hangar · VMs for AI agents, hosted in Europe</title>
+<meta name="description" content="Hangar gives each AI agent its own Firecracker microVM to run code: wakes in ~25 ms, ready in ~3 s, billed per second, hosted in France under EU law. MCP and npm.">
+<link rel="canonical" href="https://usehangar.ai/">
+<link rel="alternate" hreflang="en" href="https://usehangar.ai/">
+<link rel="alternate" hreflang="fr" href="https://usehangar.ai/fr/">
+<link rel="alternate" hreflang="x-default" href="https://usehangar.ai/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Hangar">
+<meta property="og:locale" content="en_GB">
+<meta property="og:url" content="https://usehangar.ai/">
+<meta property="og:title" content="Hangar · VMs for AI agents, hosted in Europe">
+<meta property="og:description" content="Hangar gives each AI agent its own Firecracker microVM to run code: wakes in ~25 ms, ready in ~3 s, billed per second, hosted in France under EU law. MCP and npm.">
+<meta property="og:image" content="https://usehangar.ai/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Hangar: a VM for every AI agent, hosted in Europe">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Hangar · VMs for AI agents, hosted in Europe">
+<meta name="twitter:description" content="Hangar gives each AI agent its own Firecracker microVM to run code: wakes in ~25 ms, ready in ~3 s, billed per second, hosted in France under EU law. MCP and npm.">
+<meta name="twitter:image" content="https://usehangar.ai/og.png">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<script type="application/ld+json">{"@context": "https://schema.org", "@graph": [{"@type": "Organization", "@id": "https://usehangar.ai/#org", "name": "Hangar", "url": "https://usehangar.ai/", "logo": "https://usehangar.ai/og.png", "description": "MicroVMs for AI agents, hosted in Europe under EU law."}, {"@type": "WebSite", "@id": "https://usehangar.ai/#site", "name": "Hangar", "url": "https://usehangar.ai/", "publisher": {"@id": "https://usehangar.ai/#org"}, "inLanguage": "en"}, {"@type": "SoftwareApplication", "name": "Hangar", "applicationCategory": "DeveloperApplication", "operatingSystem": "Linux microVM (Firecracker)", "url": "https://usehangar.ai/", "publisher": {"@id": "https://usehangar.ai/#org"}, "description": "Isolated Firecracker microVMs for AI agents to run code, accessible over MCP or a REST API. Hosted in France.", "offers": [{"@type": "Offer", "name": "Free", "price": "0", "priceCurrency": "EUR", "description": "20 VM hours a month, 1 VM at a time"}, {"@type": "Offer", "name": "Pro", "price": "19", "priceCurrency": "EUR", "description": "€19 a month, all usage credit; €0.015 per GB-hour, 1 vCPU per 2 GB; 5 VMs at once, packs of 5 more for €25", "priceSpecification": {"@type": "UnitPriceSpecification", "price": "19", "priceCurrency": "EUR", "billingDuration": "P1M"}}]}]}</script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Newsreader:ital,opsz,wght@0,6..72,300;0,6..72,400;1,6..72,300;1,6..72,400&family=Geist:wght@400;500;700;800&family=Geist+Mono:wght@400&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/assets/site.css">
+</head>
+<body>
+<nav class="nav"><a class="word" href="/">hangar</a><div class="r"><a class="opt " href="/docs">Docs</a><a class="opt " href="/pricing">Pricing</a><a class="opt " href="/sovereignty">Sovereignty</a><a class="opt " href="/blog">Blog</a><a href="#early-access" data-wl><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M4 8V4h4M16 4h4v4M20 16v4h-4M8 20H4v-4M9 12h7m-3-3 3 3-3 3"/></svg>Get a key</a><a class="opt lang" href="/fr/" hreflang="fr" lang="fr">FR</a></div></nav>
+<section class="hero">
+ <canvas class="glass" data-preset="night" data-vignette></canvas>
+ <canvas class="grain"></canvas>
+ <div class="in">
+  <canvas class="chrome emb fade" data-shape="hangar" data-pitch="-.3" aria-label="hangar emblem: a chrome hangar arch"></canvas>
+  <h1 class="fade d1">A real VM for every AI agent. Hosted in Europe.</h1>
+  <p class="sub fade d2">Its own Linux kernel, its own disk, woken in 25 milliseconds. For agents that write and run code.</p>
+  <div class="ctas fade d3"><a class="b1" href="#early-access" data-wl>Get an API key</a><a class="b2" href="/docs">Read the docs</a></div>
+  <!-- commandes d'installation masquées jusqu'à la publication de @gethangar/mcp et @hangar/sdk -->
+ </div>
+ <div class="boot fade d3" data-lines="hangar v0.1 · eu-1|firecracker · kvm ok|vm pool ready · 0 outside EU"></div>
+</section>
+
+
+<section class="st"><p class="reveal">We run <span class="chip" style="width:.86em"><canvas class="chrome" data-shape="cube" data-w="110" data-h="110" data-frames="30" data-pitch=".5" data-zoom="1.75" data-period="7000"></canvas></span> microVMs for agents that write and run code. Each one wakes in <span class="pill"><i></i><span class="ms">25 ms</span></span> and lives in <span class="chip" style="width:1.4em"><canvas class="flag"></canvas></span> Europe, under EU law, on servers we operate.</p></section>
+
+<section class="sec tight strike">
+ <canvas class="match" aria-hidden="true"></canvas>
+ <div><div class="kick">Wake from pause</div><h2 class="h2">Strike once. <em>The agent is already online.</em></h2><p class="lead2">A paused VM wakes in about 25 ms, measured on our servers. The agent picks up where it stopped, with its files and processes as they were.</p></div>
+</section>
+
+<section class="sec tight">
+ <div class="kick">How it works</div>
+ <h2 class="h2">Set up with MCP or npm. Then three calls between your agent and a clean machine.</h2>
+ <div class="steps">
+  <div>
+   <div class="step"><b>Create</b><p>Ask for a VM with a size and, if needed, internet access. It is ready in about 3 seconds.</p></div>
+   <div class="step"><b>Run</b><p>Run shell commands, move files in and out, install anything. A bad script breaks one VM, never your host.</p></div>
+   <div class="step"><b>Pause</b><p>Pause between tasks to keep memory and stop paying. Resume in about 25 ms, or destroy it and leave nothing behind.</p></div>
+  </div>
+  <div class="code"><canvas class="glass" data-preset="deep"></canvas><div class="bar"><span data-l="mcp">MCP</span><span data-l="ts">REST</span></div><pre id="stepcode"></pre></div>
+ </div>
+</section>
+
+<hr class="rule">
+
+<section class="sec tight trust" id="untrusted-code">
+ <div class="kick">Untrusted code</div>
+ <h2 class="h2">Run code you do not trust. <em>Nothing gets out.</em></h2>
+ <p class="lead2">A script found online, code your agent just wrote, a dubious <code>curl | bash</code>: run it in a Hangar VM instead of on your laptop or your server.</p>
+ <div class="trio">
+  <div><canvas class="dots" data-shape="offline" aria-hidden="true"></canvas><b>Internet is off by default</b><p>A new VM has no network at all. The code cannot download a second stage, call home or send your files anywhere.</p></div>
+  <div><canvas class="dots" data-shape="kernel" aria-hidden="true"></canvas><b>Its own kernel</b><p>Each VM is a Firecracker microVM, not a shared container. A bad script breaks one VM. It cannot reach the host or another VM.</p></div>
+  <div><canvas class="dots" data-shape="shred" aria-hidden="true"></canvas><b>Destroy it, nothing remains</b><p>The disk is encrypted with a key that exists only while the VM lives. Destroy the VM and what it wrote is unreadable.</p></div>
+ </div>
+ <p class="fine">You can turn internet on when you create a VM, to install packages or clone a repository. It is outbound only, and from then on the code can send out whatever is inside that VM: give it only the files it needs. <a href="/docs#network">How the network works</a></p>
+</section>
+
+<hr class="rule">
+
+<section class="sec">
+ <div class="kick">The console</div>
+ <h2 class="h2">Every VM, where it runs, and what it costs. <em>Live.</em></h2>
+ <div class="console">
+  <div class="top"><span>●</span><span>●</span><span>●</span><span class="mono">console.hangar.dev / acme / vms</span></div>
+  <div class="app">
+   <div class="side"><div class="on">VMs</div><div>Snapshots</div><div>Templates</div><div>Network</div><div>Usage</div><div>API keys</div><div>Audit log</div></div>
+   <div class="main"><h4>Virtual machines <span class="st8 run"><i></i><span id="vmcount">4 running</span></span></h4>
+    <table><thead><tr><th>Name</th><th>Status</th><th>Size</th><th>Region</th><th>Up</th></tr></thead><tbody id="vms"></tbody></table></div>
+   <div class="rt"><b>This month</b><ul><li><span>VM hours</span><span>18,420</span></li><li><span>Median resume</span><span>25 ms</span></li><li><span>Regions</span><span>eu-1, eu-2</span></li><li><span>Data outside the EU</span><span>0 bytes</span></li><li><span>Bill so far</span><span>€121.57</span></li></ul></div>
+  </div>
+ </div>
+ <div class="feats">
+  <div class="feat"><b>One VM per agent</b><p>Firecracker microVMs with their own kernel. Much stronger walls than containers sharing a host.</p></div>
+  <div class="feat"><b>Network off by default</b><p>No outbound traffic unless you ask for it when the VM is created. Agents cannot leak what they cannot reach.</p></div>
+  <div class="feat"><b>Snapshots</b><p>Pause a VM with its memory and resume it later. Long agent sessions without paying for idle time.</p></div>
+  <div class="feat"><b>MCP server</b><p>Add <span class="mono" style="font-size:.8em">@gethangar/mcp</span> to Claude, Mistral, Cursor or any MCP client. Your agent gets its own machines, no code to write.</p></div>
+  <div class="feat"><b>REST API</b><p>Plain HTTPS underneath: create, run, pause, destroy. Call it from any language, with one API key.</p></div>
+  <div class="feat"><b>Open-source core</b><p>The whole runtime is public under the MIT licence: <a href="https://github.com/hangarhq/hangar">read it and audit it on GitHub</a>.</p></div>
+ </div>
+</section>
+
+<section class="sov">
+ <canvas class="glass" data-preset="europe"></canvas>
+ <div><div class="kick" style="color:#E9E5DC">Sovereignty</div><h2 class="h2">Your agents' data never leaves Europe.</h2><div class="ctas" style="margin-top:30px"><a class="b1" href="/sovereignty">How we guarantee it</a></div></div>
+ <div class="proofs">
+  <div><span>Company</span><span>Independent, run from France. No US parent, no outside shareholder.</span></div>
+  <div><span>Servers</span><span>Bare metal we operate in European data centres, starting in France.</span></div>
+  <div><span>Law</span><span>EU law and GDPR only. No exposure to the US Cloud Act.</span></div>
+  <div><span>People</span><span>Operated and supported from Europe.</span></div>
+  <div><span>Code</span><span><a href="https://github.com/hangarhq/hangar">On GitHub</a>, MIT licence.</span></div>
+ </div>
+</section>
+
+<section class="sec">
+ <h2 class="h2">Built for anyone running agents. <em>Especially these.</em></h2>
+ <div class="who">
+  <div class="card"><canvas class="dots" data-shape="rocket" aria-hidden="true"></canvas><b>Agent startups</b><p>Run every task in its own VM, pay by the second, and skip running your own VM fleet.</p></div>
+  <div class="card"><canvas class="dots" data-shape="tower" aria-hidden="true"></canvas><b>Enterprises</b><p>Let internal agents touch real data without it ever crossing the Atlantic.</p></div>
+  <div class="card"><canvas class="dots" data-shape="columns" aria-hidden="true"></canvas><b>Public sector</b><p>An operator under EU law only, with open-source code your auditors can read.</p></div>
+ </div>
+</section>
+
+<hr class="rule">
+
+<section class="sec">
+ <h2 class="h2">Hangar, next to the usual options.</h2>
+ <table class="cmp">
+  <thead><tr><th></th><th>Hangar</th><th>US-hosted sandboxes</th><th>Containers you run yourself</th></tr></thead>
+  <tbody>
+   <tr><td>Where code runs</td><td>EU only</td><td>Mostly US regions</td><td>Wherever you host them</td></tr>
+   <tr><td>Legal exposure</td><td>EU law only</td><td>US law applies</td><td>Yours</td></tr>
+   <tr><td>Isolation</td><td>microVM per agent</td><td>Varies by vendor</td><td>Shared kernel</td></tr>
+   <tr><td>Wake from pause</td><td>~25 ms</td><td>Varies by vendor</td><td>Seconds</td></tr>
+   <tr><td>Self-hosting</td><td>Possible, MIT code</td><td>Rarely</td><td>Yes</td></tr>
+   <tr><td>Price, 1 vCPU + 2 GB</td><td>€0.03 / hour</td><td>About $0.08 / hour (E2B, Daytona)</td><td>Your servers and your time</td></tr>
+   <tr><td>Who runs it</td><td>Us</td><td>Them</td><td>Your team</td></tr>
+  </tbody>
+ </table>
+</section>
+
+<section class="price">
+ <canvas class="glass" data-preset="ember"></canvas>
+ <div class="l"><div class="big">€0.015<small> / GB-hour</small></div><p>1 vCPU for every 2 GB, billed per second. Less than half the price of E2B or Daytona for the same VM. Idle VMs pause and cost almost nothing.</p><div class="ctas" style="margin-top:26px"><a class="b1" href="/pricing">See pricing</a></div></div>
+ <div class="r2 kv"><div><span>Free each month</span><span>20 VM hours</span></div><div><span>Wake from pause</span><span>~25 ms</span></div><div><span>Where it runs</span><span>Europe only</span></div><div><span>Code</span><span><a href="https://github.com/hangarhq/hangar">MIT, on GitHub</a></span></div></div>
+</section>
+
+<section class="sec">
+ <h2 class="h2">Questions people ask first.</h2>
+ <div class="faq">
+  <details><summary>How is this different from running Docker myself?</summary><p>Containers share the host kernel, so one escaped agent can reach the others. Each Hangar VM has its own kernel, is ready in about 3 s, wakes from pause in about 25 ms and is gone without a trace when you destroy it. You also skip running the fleet.</p></details>
+  <details><summary>Can my agent reach the internet?</summary><p>Not by default: a new VM has no network at all. You turn internet on when you create the VM, outbound only. Per-domain allow lists are not available yet.</p></details>
+  <details><summary>Which images can I use?</summary><p>Ready-made Python, Node, Go and browser images, or any OCI image you push. We turn it into a VM image on the fly.</p></details>
+  <details><summary>Do you have GPUs?</summary><p>No. Hangar is CPU only, built for agents that write and run code, scrape, parse and test. Call your model wherever you like.</p></details>
+  <details><summary>Can we run it on our own servers?</summary><p>Yes. <a href="https://github.com/hangarhq/hangar">The code is on GitHub</a> under the MIT licence, with the scripts that prepare a server: you need Linux with KVM, on bare metal. It is young software; write to us if you want help running it on your own servers.</p></details>
+ </div>
+</section>
+<section class="end"><h2>Let's <em>take off.</em></h2><div class="ctas"><a class="b1" href="#early-access" data-wl>Get an API key</a><a class="b2" href="#early-access" data-wl data-plan="sovereign">Talk to us</a></div></section>
+<footer class="foot">
+ <div><a class="word" href="/" style="font-style:italic;font-size:22px;color:var(--ink)">hangar</a><p class="note" style="margin-top:12px">VMs for AI agents. Operated from France, on European servers, under EU law.</p></div>
+ <div><b>Product</b><a href="/docs">Docs</a><a href="/pricing">Pricing</a><a href="/docs#mcp">MCP server</a><a href="/ai">For AI agents</a><a href="/status">Status</a><a href="https://github.com/hangarhq/hangar">GitHub</a></div>
+ <div><b>Company</b><a href="/sovereignty">Sovereignty</a><a href="/security">Security</a></div>
+ <div><b>Legal</b><a href="/terms">Terms</a><a href="/privacy">Privacy</a><a>Made in Europe</a></div>
+</footer>
+<script src="/assets/site.js"></script>
+</body>
+</html>

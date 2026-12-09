@@ -1,0 +1,363 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Hangar · exploitation</title>
+<style>
+  :root {
+    color-scheme: dark;
+    --plane: #05060d; --surface: #0a0e1a; --ink: #d9f7ff; --ink2: #7089a6;
+    --grid: #16233a; --axis: #2a4266; --accent: #00e5ff; --hot: #ff2bd6;
+    --good: #39ff88; --warning: #ffd400; --serious: #ff8a3d; --critical: #ff3355; --idle: #5d6f8a;
+    --mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, monospace;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--plane); color: var(--ink);
+         font: 14px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  main { max-width: 1180px; margin: 0 auto; padding: 20px 20px 48px; }
+  header { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; margin-bottom: 16px; }
+  h1 { font-size: 18px; margin: 0; font-weight: 650; }
+  h2 { font-size: 14px; margin: 0 0 10px; font-weight: 600; }
+  .sub { color: var(--ink2); }
+  .spacer { flex: 1; }
+  button { font: inherit; color: var(--ink); background: var(--surface); border: 1px solid var(--axis);
+           border-radius: 6px; padding: 5px 10px; cursor: pointer; }
+  button:hover { border-color: var(--ink2); }
+  .card { background: var(--surface); border: 1px solid var(--grid); border-radius: 10px; padding: 14px 16px; }
+  .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(205px, 1fr)); gap: 12px; }
+  .tile .label { color: var(--ink2); font-size: 13px; }
+  .tile .value { font-size: 26px; font-weight: 650; font-variant-numeric: tabular-nums; margin: 2px 0; }
+  .tile .value small { font-size: 14px; font-weight: 400; color: var(--ink2); }
+  .tile .note { color: var(--ink2); font-size: 12.5px; min-height: 18px; }
+  .meter { height: 6px; border-radius: 3px; margin: 8px 0 6px; overflow: hidden;
+           background: color-mix(in srgb, var(--fill, var(--accent)) 20%, var(--surface)); }
+  .meter > i { display: block; height: 100%; border-radius: 3px; background: var(--fill, var(--accent));
+               transition: width .4s; }
+  .charts { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 12px; margin-top: 12px; }
+  .chart { position: relative; }
+  .chart svg { display: block; width: 100%; height: 170px; }
+  .chart .axis { fill: var(--ink2); font-size: 11px; }
+  .tip { position: absolute; pointer-events: none; background: var(--ink); color: var(--surface);
+         padding: 4px 8px; border-radius: 6px; font-size: 12px; white-space: nowrap; display: none;
+         font-variant-numeric: tabular-nums; }
+  section { margin-top: 12px; }
+  .scroll { overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+  th { text-align: left; font-weight: 500; color: var(--ink2); font-size: 12.5px; padding: 6px 10px 6px 0;
+       border-bottom: 1px solid var(--axis); white-space: nowrap; }
+  td { padding: 7px 10px 7px 0; border-bottom: 1px solid var(--grid); white-space: nowrap; }
+  tr:last-child td { border-bottom: 0; }
+  td.num, th.num { text-align: right; }
+  td.id { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12.5px; }
+  .state { display: inline-flex; align-items: center; gap: 6px; }
+  .state::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--c, var(--idle)); }
+  .cellmeter { display: inline-block; width: 90px; vertical-align: middle; margin: 0 8px 0 0; }
+  .empty { color: var(--ink2); padding: 14px 0 4px; }
+  .banner { margin-bottom: 12px; padding: 9px 12px; border-radius: 8px; border: 1px solid var(--critical);
+            display: none; }
+  #login { max-width: 420px; margin: 12vh auto 0; }
+  #login input { width: 100%; font: inherit; padding: 8px 10px; margin: 10px 0; color: var(--ink);
+                 background: var(--plane); border: 1px solid var(--axis); border-radius: 6px; }
+  #login .err { color: var(--critical); min-height: 20px; }
+  /* --- habillage néon --- */
+  body { font-family: var(--mono); font-size: 13px; min-height: 100vh;
+         background:
+           radial-gradient(900px 420px at 12% -10%, rgba(0,229,255,.10), transparent 60%),
+           radial-gradient(800px 420px at 95% 0%, rgba(255,43,214,.09), transparent 60%),
+           linear-gradient(rgba(0,229,255,.035) 1px, transparent 1px) 0 0 / 100% 32px,
+           linear-gradient(90deg, rgba(0,229,255,.035) 1px, transparent 1px) 0 0 / 32px 100%,
+           var(--plane); }
+  body::after { content: ""; position: fixed; inset: 0; pointer-events: none; z-index: 9;
+                background: repeating-linear-gradient(0deg, rgba(0,0,0,.16) 0 1px, transparent 1px 3px); }
+  h1 { font-size: 17px; letter-spacing: .22em; text-transform: uppercase; color: var(--accent);
+       text-shadow: 0 0 10px rgba(0,229,255,.7), 2px 0 0 rgba(255,43,214,.55); }
+  h1::before { content: "// "; color: var(--hot); text-shadow: 0 0 8px rgba(255,43,214,.8); }
+  h2 { font-size: 12px; letter-spacing: .18em; text-transform: uppercase; color: var(--hot);
+       text-shadow: 0 0 8px rgba(255,43,214,.45); }
+  h2::before { content: "> "; color: var(--accent); }
+  .card { position: relative; border-radius: 0; border-color: var(--axis);
+          background: linear-gradient(180deg, rgba(14,22,40,.92), rgba(8,12,22,.92));
+          clip-path: polygon(0 0, calc(100% - 14px) 0, 100% 14px, 100% 100%, 14px 100%, 0 calc(100% - 14px));
+          box-shadow: inset 0 0 24px rgba(0,229,255,.05); }
+  .card::before { content: ""; position: absolute; left: 0; top: 0; width: 34px; height: 2px;
+                  background: var(--accent); box-shadow: 0 0 10px var(--accent); }
+  .card::after { content: ""; position: absolute; right: 0; bottom: 0; width: 34px; height: 2px;
+                 background: var(--hot); box-shadow: 0 0 10px var(--hot); }
+  .tile .label, th { text-transform: uppercase; letter-spacing: .12em; font-size: 11px; }
+  .tile .value { font-size: 28px; font-weight: 600; color: var(--ink);
+                 text-shadow: 0 0 12px rgba(0,229,255,.55); }
+  .meter { height: 5px; border-radius: 0; background: rgba(0,229,255,.10); }
+  .meter > i { border-radius: 0; box-shadow: 0 0 10px var(--fill, var(--accent)); }
+  .chart svg path { filter: drop-shadow(0 0 5px rgba(0,229,255,.75)); }
+  .tip { background: #000; color: var(--accent); border: 1px solid var(--accent); border-radius: 0;
+         box-shadow: 0 0 12px rgba(0,229,255,.4); }
+  button { border-radius: 0; background: transparent; color: var(--accent); border-color: var(--accent);
+           text-transform: uppercase; letter-spacing: .12em; font-size: 11px; }
+  button:hover { background: rgba(0,229,255,.12); border-color: var(--accent); box-shadow: 0 0 12px rgba(0,229,255,.45); }
+  tbody tr:hover td { background: rgba(0,229,255,.05); }
+  td.id { color: var(--accent); }
+  .cellmeter { width: 56px; }
+  .state::before { border-radius: 0; box-shadow: 0 0 8px var(--c, var(--idle)); }
+  .banner { border-radius: 0; color: var(--critical); box-shadow: 0 0 14px rgba(255,51,85,.35); }
+  #login input { border-radius: 0; background: #000; border-color: var(--axis); caret-color: var(--hot); }
+  #login input:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 12px rgba(0,229,255,.4); }
+  @media (prefers-reduced-motion: no-preference) {
+    h1 { animation: flick 6s infinite; }
+    @keyframes flick { 0%, 92%, 96%, 100% { opacity: 1; } 94% { opacity: .55; } }
+  }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<main>
+  <div id="login" class="card" hidden>
+    <h1>Hangar · exploitation</h1>
+    <p class="sub">Page réservée à l'administration. Colle une clé API admin : elle reste dans ce navigateur
+      et n'est envoyée qu'à cette API.</p>
+    <form id="loginForm">
+      <input id="key" type="password" autocomplete="off" placeholder="mvm_…" aria-label="Clé API admin">
+      <div class="err" id="loginErr"></div>
+      <button type="submit">Ouvrir le tableau de bord</button>
+    </form>
+  </div>
+
+  <div id="app" hidden>
+    <header>
+      <h1>Hangar · exploitation</h1>
+      <span class="sub" id="status"></span>
+      <span class="spacer"></span>
+      <button id="logout" type="button">Oublier la clé</button>
+    </header>
+    <div class="banner" id="banner"></div>
+
+    <div class="tiles">
+      <div class="card tile"><div class="label">VM en cours</div>
+        <div class="value" id="tVms"></div><div class="meter"><i id="mVms"></i></div><div class="note" id="nVms"></div></div>
+      <div class="card tile"><div class="label">RAM du serveur utilisée</div>
+        <div class="value" id="tRam"></div><div class="meter"><i id="mRam"></i></div><div class="note" id="nRam"></div></div>
+      <div class="card tile"><div class="label">RAM réellement prise par les VM</div>
+        <div class="value" id="tRss"></div><div class="meter"><i id="mRss"></i></div><div class="note" id="nRss"></div></div>
+      <div class="card tile"><div class="label">CPU du serveur</div>
+        <div class="value" id="tCpu"></div><div class="meter"><i id="mCpu"></i></div><div class="note" id="nCpu"></div></div>
+      <div class="card tile"><div class="label">Disque</div>
+        <div class="value" id="tDisk"></div><div class="meter"><i id="mDisk"></i></div><div class="note" id="nDisk"></div></div>
+    </div>
+
+    <div class="charts">
+      <div class="card"><h2>RAM du serveur utilisée (Go)</h2><div class="chart" id="cRam"></div></div>
+      <div class="card"><h2>CPU du serveur (%)</h2><div class="chart" id="cCpu"></div></div>
+    </div>
+    <div class="sub" style="margin-top:6px;font-size:12.5px">Historique depuis l'ouverture de cette page (30 dernières minutes au plus).</div>
+
+    <section class="card"><h2>Micro VM</h2><div class="scroll"><table>
+      <thead><tr><th>VM</th><th>Client</th><th>État</th><th>RAM réelle / allouée</th><th class="num">CPU</th>
+        <th class="num">vCPU</th><th>Internet</th><th class="num">Âge</th><th class="num">Inactive depuis</th>
+        <th class="num">Fin au plus tard dans</th></tr></thead>
+      <tbody id="vmRows"></tbody></table></div><div class="empty" id="vmEmpty" hidden>Aucune VM en cours.</div></section>
+
+    <section class="card"><h2>Clients</h2><div class="scroll"><table>
+      <thead><tr><th>Client</th><th>Type</th><th>VM en cours / quota</th><th class="num">Sessions terminées</th>
+        <th class="num">Heures-VM</th><th class="num">Go-heures</th></tr></thead>
+      <tbody id="clientRows"></tbody></table></div></section>
+  </div>
+</main>
+
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+const KEY = "hangar-admin-key", PERIOD_MS = 3000, HISTORY = 600;
+let timer = null, prev = null, prevCpu = {};
+const hist = [];   // {t, ramGb, cpuPct}
+
+const nf = (v, d = 0) => v == null ? "–" : v.toLocaleString("fr-FR", { minimumFractionDigits: d, maximumFractionDigits: d });
+const gb = mib => mib == null ? null : mib / 1024;
+function dur(s) {
+  if (s == null) return "–";
+  s = Math.max(0, Math.round(s));
+  if (s < 60) return s + " s";
+  if (s < 3600) return Math.floor(s / 60) + " min";
+  if (s < 86400) return Math.floor(s / 3600) + " h " + String(Math.floor(s % 3600 / 60)).padStart(2, "0");
+  return Math.floor(s / 86400) + " j " + Math.floor(s % 86400 / 3600) + " h";
+}
+function el(tag, props = {}, ...kids) {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(props)) k === "style" ? e.style.cssText = v : e[k] = v;
+  for (const k of kids) e.append(k);
+  return e;
+}
+// La couleur de remplissage porte la gravité ; la piste est la même teinte, plus claire.
+function severity(pct) { return pct >= 90 ? "var(--critical)" : pct >= 75 ? "var(--warning)" : "var(--accent)"; }
+function meter(node, pct, graded = true) {
+  pct = Math.max(0, Math.min(100, pct || 0));
+  node.style.width = pct + "%";
+  node.parentElement.style.setProperty("--fill", graded ? severity(pct) : "var(--accent)");
+}
+function value(node, main, unit) { node.replaceChildren(main, el("small", { textContent: unit ? " " + unit : "" })); }
+
+const STATES = { running: ["En marche", "var(--good)"], paused: ["En pause", "var(--warning)"],
+                 hibernated: ["Hibernée", "var(--idle)"], booting: ["Démarrage", "var(--accent)"] };
+
+function render(d) {
+  const h = d.host, now = d.time;
+  const active = d.vms.length, running = d.vms.filter(v => v.state === "running").length;
+  const hib = d.vms.filter(v => v.state === "hibernated").length;
+  value($("tVms"), nf(active), "/ " + d.limits.max_vms);
+  meter($("mVms"), 100 * active / d.limits.max_vms);
+  $("nVms").textContent = running + " en marche, " + hib + " hibernée" + (hib > 1 ? "s" : "") +
+    ", " + (active - running - hib) + " autre" + (active - running - hib > 1 ? "s" : "");
+
+  const used = h.mem_total_mib != null ? h.mem_total_mib - h.mem_available_mib : null;
+  value($("tRam"), nf(gb(used), 1), "/ " + nf(gb(h.mem_total_mib), 0) + " Go");
+  meter($("mRam"), used == null ? 0 : 100 * used / h.mem_total_mib);
+  $("nRam").textContent = used == null ? "" : nf(gb(h.mem_available_mib), 1) + " Go disponibles";
+
+  const rss = d.vms.reduce((a, v) => a + (v.rss_mib || 0), 0);
+  const alloc = d.vms.filter(v => v.state !== "hibernated").reduce((a, v) => a + v.mem_mib, 0);
+  value($("tRss"), nf(gb(rss), 1), "Go");
+  meter($("mRss"), alloc ? 100 * rss / alloc : 0, false);
+  $("nRss").textContent = alloc ? "sur " + nf(gb(alloc), 1) + " Go alloués aux VM éveillées" : "aucune VM éveillée";
+
+  let cpuPct = null;
+  if (prev && h.cpu_total_ticks != null && prev.host.cpu_total_ticks != null) {
+    const dt = h.cpu_total_ticks - prev.host.cpu_total_ticks, di = h.cpu_idle_ticks - prev.host.cpu_idle_ticks;
+    if (dt > 0) cpuPct = Math.max(0, Math.min(100, 100 * (1 - di / dt)));
+  }
+  value($("tCpu"), nf(cpuPct, 0), "%");
+  meter($("mCpu"), cpuPct);
+  $("nCpu").textContent = h.cpus + " cœurs, charge " + nf(h.load1, 2);
+
+  value($("tDisk"), nf(h.disk_used_gb, 0), "/ " + nf(h.disk_total_gb, 0) + " Go");
+  meter($("mDisk"), h.disk_total_gb ? 100 * h.disk_used_gb / h.disk_total_gb : 0);
+  $("nDisk").textContent = h.disk_total_gb ? nf(h.disk_total_gb - h.disk_used_gb, 0) + " Go libres" : "";
+
+  hist.push({ t: now, ramGb: gb(used), cpuPct });
+  if (hist.length > HISTORY) hist.shift();
+  chart($("cRam"), hist.map(p => [p.t, p.ramGb]), gb(h.mem_total_mib) || 1, v => nf(v, 1) + " Go");
+  chart($("cCpu"), hist.map(p => [p.t, p.cpuPct]), 100, v => nf(v, 0) + " %");
+
+  // Table des VM
+  const dtSec = prev ? now - prev.time : 0, nextCpu = {};
+  const rows = d.vms.map(v => {
+    nextCpu[v.id] = v.cpu_usec;
+    let cpu = "–";
+    if (dtSec > 0 && v.cpu_usec != null && prevCpu[v.id] != null && v.cpu_usec >= prevCpu[v.id])
+      cpu = nf(100 * (v.cpu_usec - prevCpu[v.id]) / 1e6 / dtSec, 0) + " % d'un cœur";
+    const [label, color] = STATES[v.state] || [v.state, "var(--idle)"];
+    const pct = v.state === "hibernated" ? 0 : 100 * (v.rss_mib || 0) / v.mem_mib;
+    const bar = el("span", { className: "meter cellmeter" }, el("i", { style: "width:" + Math.min(100, pct) + "%" }));
+    const ram = v.state === "hibernated" ? "0 (sur disque) / " + nf(v.mem_mib) + " Mo"
+                                         : nf(v.rss_mib) + " / " + nf(v.mem_mib) + " Mo";
+    return el("tr", {},
+      el("td", { className: "id", textContent: v.id }),
+      el("td", { textContent: v.client }),
+      el("td", {}, el("span", { className: "state", style: "--c:" + color, textContent: label })),
+      el("td", {}, bar, ram),
+      el("td", { className: "num", textContent: cpu }),
+      el("td", { className: "num", textContent: nf(v.vcpus, Number.isInteger(v.vcpus) ? 0 : 1) }),
+      el("td", { textContent: v.internet ? "Ouvert" : "Coupé" }),
+      el("td", { className: "num", textContent: dur(now - v.created) }),
+      el("td", { className: "num", textContent: dur(now - v.last_active) }),
+      el("td", { className: "num", textContent: dur(d.limits.lifetime_s - (now - v.created)) }));
+  });
+  $("vmRows").replaceChildren(...rows);
+  $("vmEmpty").hidden = rows.length > 0;
+  prevCpu = nextCpu;
+
+  $("clientRows").replaceChildren(...d.clients.map(c => el("tr", {},
+    el("td", { textContent: c.name }),
+    el("td", { textContent: c.revoked ? "Révoqué" : c.admin ? "Admin" : "Client" }),
+    el("td", { textContent: c.vms + " / " + (c.max_vms == null ? "sans quota" : c.max_vms) }),
+    el("td", { className: "num", textContent: nf(c.sessions) }),
+    el("td", { className: "num", textContent: nf(c.vm_hours, 2) }),
+    el("td", { className: "num", textContent: nf(c.gb_hours, 2) }))));
+
+  $("status").textContent = "API en marche depuis " + dur(d.uptime_s) +
+    " · jailer " + (d.jailer ? "actif" : "inactif") + " · ZDR " + (d.zdr ? "actif" : "inactif") +
+    " · mis à jour à " + new Date(now * 1000).toLocaleTimeString("fr-FR");
+  prev = d;
+}
+
+// Courbe à une série : ligne de 2 px, grille discrète, réticule et info-bulle au survol.
+function chart(box, pts, max, fmt) {
+  pts = pts.filter(p => p[1] != null);
+  const W = box.clientWidth || 400, H = 170, L = 62, R = 10, T = 8, B = 22;
+  const NS = "http://www.w3.org/2000/svg";
+  const s = (tag, attrs) => { const e = document.createElementNS(NS, tag);
+    for (const k in attrs) e.setAttribute(k, attrs[k]); return e; };
+  const svg = s("svg", { viewBox: `0 0 ${W} ${H}`, role: "img" });
+  const t0 = pts.length ? pts[0][0] : 0, t1 = pts.length ? Math.max(pts[pts.length - 1][0], t0 + 60) : 60;
+  const x = t => L + (W - L - R) * (t - t0) / (t1 - t0), y = v => T + (H - T - B) * (1 - v / max);
+  for (const f of [0, 0.5, 1]) {
+    svg.append(s("line", { x1: L, x2: W - R, y1: y(max * f), y2: y(max * f),
+                           stroke: f ? "var(--grid)" : "var(--axis)", "stroke-width": 1 }));
+    const lab = s("text", { x: L - 6, y: y(max * f) + 4, "text-anchor": "end", class: "axis" });
+    lab.textContent = fmt(max * f); svg.append(lab);
+  }
+  if (pts.length) {
+    const a = s("text", { x: L, y: H - 5, class: "axis" }), b = s("text", { x: W - R, y: H - 5, "text-anchor": "end", class: "axis" });
+    a.textContent = new Date(t0 * 1000).toLocaleTimeString("fr-FR"); b.textContent = "maintenant";
+    svg.append(a, b);
+    svg.append(s("path", { d: pts.map((p, i) => (i ? "L" : "M") + x(p[0]).toFixed(1) + " " + y(Math.min(p[1], max)).toFixed(1)).join(" "),
+                           fill: "none", stroke: "var(--accent)", "stroke-width": 2,
+                           "stroke-linejoin": "round", "stroke-linecap": "round" }));
+  }
+  const cross = s("line", { y1: T, y2: H - B, stroke: "var(--axis)", "stroke-width": 1, visibility: "hidden" });
+  const dot = s("circle", { r: 4, fill: "var(--accent)", stroke: "var(--surface)", "stroke-width": 2, visibility: "hidden" });
+  svg.append(cross, dot);
+  let tip = box.querySelector(".tip");
+  if (!tip) { tip = el("div", { className: "tip" }); }
+  const hover = box._hoverX;
+  const show = px => {
+    if (!pts.length) return;
+    let best = pts[0];
+    for (const p of pts) if (Math.abs(x(p[0]) - px) < Math.abs(x(best[0]) - px)) best = p;
+    const bx = x(best[0]), by = y(Math.min(best[1], max));
+    cross.setAttribute("x1", bx); cross.setAttribute("x2", bx); cross.setAttribute("visibility", "visible");
+    dot.setAttribute("cx", bx); dot.setAttribute("cy", by); dot.setAttribute("visibility", "visible");
+    tip.textContent = fmt(best[1]) + " · " + new Date(best[0] * 1000).toLocaleTimeString("fr-FR");
+    tip.style.display = "block";
+    tip.style.left = Math.min(Math.max(bx - 60, 0), W - 150) + "px"; tip.style.top = Math.max(by - 34, 0) + "px";
+  };
+  svg.addEventListener("pointermove", e => { box._hoverX = (e.clientX - svg.getBoundingClientRect().left) * W / svg.getBoundingClientRect().width; show(box._hoverX); });
+  svg.addEventListener("pointerleave", () => { box._hoverX = null; tip.style.display = "none";
+    cross.setAttribute("visibility", "hidden"); dot.setAttribute("visibility", "hidden"); });
+  box.replaceChildren(svg, tip);
+  if (hover != null) show(hover); else tip.style.display = "none";
+}
+
+async function tick() {
+  const key = localStorage.getItem(KEY);
+  if (!key) return showLogin("");
+  try {
+    const r = await fetch("/admin/stats", { headers: { Authorization: "Bearer " + key }, cache: "no-store" });
+    if (r.status === 401 || r.status === 403) {
+      localStorage.removeItem(KEY);
+      return showLogin(r.status === 403 ? "Cette clé n'est pas une clé admin." : "Clé inconnue ou révoquée.");
+    }
+    if (!r.ok) throw new Error("réponse " + r.status);
+    $("login").hidden = true; $("app").hidden = false; $("banner").style.display = "none";
+    render(await r.json());
+  } catch (e) {
+    $("banner").textContent = "API injoignable (" + e.message + "). Nouvel essai automatique.";
+    $("banner").style.display = "block";
+  }
+  clearTimeout(timer);
+  timer = setTimeout(tick, PERIOD_MS);
+}
+function showLogin(msg) {
+  clearTimeout(timer);
+  $("app").hidden = true; $("login").hidden = false; $("loginErr").textContent = msg; $("key").value = "";
+}
+$("loginForm").addEventListener("submit", e => {
+  e.preventDefault();
+  const k = $("key").value.trim();
+  if (k) { localStorage.setItem(KEY, k); tick(); }
+});
+$("logout").addEventListener("click", () => { localStorage.removeItem(KEY); hist.length = 0; prev = null; showLogin(""); });
+document.addEventListener("visibilitychange", () => { if (!document.hidden) tick(); else clearTimeout(timer); });
+tick();
+</script>
+</body>
+</html>

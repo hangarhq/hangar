@@ -1,0 +1,13 @@
+{
+  "name": "@gethangar/mcp",
+  "version": "0.2.1",
+  "description": "Hangar MCP server: Linux microVMs hosted in France for coding agents (Claude Code, Cursor, Le Chat). Zero data retention.",
+  "type": "module",
+  "bin": { "hangar-mcp": "index.js" },
+  "files": ["index.js", "setup.js", "README.md"],
+  "engines": { "node": ">=18" },
+  "keywords": ["mcp", "sandbox", "microvm", "firecracker", "claude", "cursor", "agent"],
+  "homepage": "https://usehangar.ai",
+  "license": "UNLICENSED",
+  "publishConfig": { "access": "public" }
+}

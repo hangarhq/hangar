@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Conteneur ou microVM : où exécuter le code d&#x27;un agent IA ? · Hangar</title>
+<meta name="description" content="Un conteneur partage le noyau de l&#x27;hôte, une microVM Firecracker démarre le sien. Ce que cela change pour du code généré par un LLM, et ce que ça coûte.">
+<link rel="canonical" href="https://usehangar.ai/fr/blog/microvm-ou-conteneur-agents-ia">
+<link rel="alternate" hreflang="fr" href="https://usehangar.ai/fr/blog/microvm-ou-conteneur-agents-ia">
+<link rel="alternate" hreflang="en" href="https://usehangar.ai/blog/microvm-vs-container-ai-agents">
+<link rel="alternate" hreflang="x-default" href="https://usehangar.ai/blog/microvm-vs-container-ai-agents">
+<link rel="alternate" type="application/rss+xml" title="Hangar blog" href="https://usehangar.ai/fr/blog/feed.xml">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="Hangar">
+<meta property="og:locale" content="fr_FR">
+<meta property="og:url" content="https://usehangar.ai/fr/blog/microvm-ou-conteneur-agents-ia">
+<meta property="og:title" content="Conteneur ou microVM : où exécuter le code d&#x27;un agent IA ? · Hangar">
+<meta property="og:description" content="Un conteneur partage le noyau de l&#x27;hôte, une microVM Firecracker démarre le sien. Ce que cela change pour du code généré par un LLM, et ce que ça coûte.">
+<meta property="og:image" content="https://usehangar.ai/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Conteneur ou microVM : où exécuter le code d&#x27;un agent IA ? · Hangar">
+<meta name="twitter:description" content="Un conteneur partage le noyau de l&#x27;hôte, une microVM Firecracker démarre le sien. Ce que cela change pour du code généré par un LLM, et ce que ça coûte.">
+<meta name="twitter:image" content="https://usehangar.ai/og.png">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Newsreader:ital,opsz,wght@0,6..72,300;0,6..72,400;1,6..72,300;1,6..72,400&family=Geist:wght@400;500;700;800&family=Geist+Mono:wght@400&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/assets/site.css">
+<meta property="article:published_time" content="2026-12-09">
+<script type="application/ld+json">{"@context": "https://schema.org", "@graph": [{"@type": "BlogPosting", "headline": "Conteneur ou microVM : où exécuter le code d'un agent IA ?", "description": "Un conteneur partage le noyau de l'hôte, une microVM Firecracker démarre le sien. Ce que cela change pour du code généré par un LLM, et ce que ça coûte.", "datePublished": "2026-12-09", "dateModified": "2026-12-09", "inLanguage": "fr", "mainEntityOfPage": "https://usehangar.ai/fr/blog/microvm-ou-conteneur-agents-ia", "image": "https://usehangar.ai/og.png", "author": {"@type": "Organization", "name": "Hangar", "url": "https://usehangar.ai/"}, "publisher": {"@type": "Organization", "name": "Hangar", "logo": {"@type": "ImageObject", "url": "https://usehangar.ai/og.png"}}}, {"@type": "BreadcrumbList", "itemListElement": [{"@type": "ListItem", "position": 1, "name": "Accueil", "item": "https://usehangar.ai/fr/"}, {"@type": "ListItem", "position": 2, "name": "Blog", "item": "https://usehangar.ai/fr/blog"}, {"@type": "ListItem", "position": 3, "name": "Conteneur ou microVM : où exécuter le code d'un agent IA ?", "item": "https://usehangar.ai/fr/blog/microvm-ou-conteneur-agents-ia"}]}]}</script>
+</head>
+<body>
+<nav class="nav"><a class="word" href="/fr/">hangar</a><div class="r"><a class="opt " href="/fr/docs">Docs</a><a class="opt " href="/fr/pricing">Tarifs</a><a class="opt " href="/fr/sovereignty">Souveraineté</a><a class="opt cur" href="/fr/blog">Blog</a><a href="#early-access" data-wl><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M4 8V4h4M16 4h4v4M20 16v4h-4M8 20H4v-4M9 12h7m-3-3 3 3-3 3"/></svg>Obtenir une clé</a><a class="opt lang" href="/blog/microvm-vs-container-ai-agents" hreflang="en" lang="en">EN</a></div></nav>
+<header class="phero">
+ <canvas class="glass" data-preset="deep" data-vignette></canvas>
+ <canvas class="grain"></canvas>
+ <div class="in">
+  <div class="crumbs"><a href="/fr/blog">Blog</a></div>
+  <h1>Conteneur ou microVM : où exécuter le code d'un agent IA ?</h1>
+  <div class="meta"><time datetime="2026-12-09">9 décembre 2026</time> · 8 min de lecture · L'équipe Hangar</div>
+ </div>
+</header>
+<main class="post under">
+ <aside class="tldr"><b>L'essentiel</b><ul><li>Pour du code généré par un modèle et non relu, il faut une frontière avec son propre noyau : une microVM (Firecracker, Kata), ou à défaut gVisor.</li><li>Un conteneur classique partage le noyau de l'hôte. Une seule faille du noyau ou du runtime, comme CVE-2024-21626 dans runc, peut suffire à en sortir.</li><li>D'après sa spécification, Firecracker ajoute au plus 5 Mio de mémoire par VM et met au plus 125 ms pour lancer l'init invité, avec un noyau minimal.</li><li>Un conteneur durci reste suffisant pour votre propre code, sur un hôte dédié, sans rien de précieux à portée.</li></ul></aside>
+ <article>
+<p>Si le code a été écrit par un modèle de langage et que personne ne l'a relu, exécutez-le dans un environnement qui a son propre noyau : une microVM comme Firecracker, Kata Containers, ou au minimum un noyau en espace utilisateur comme gVisor. Un conteneur Docker n'est qu'un ensemble de restrictions posées sur des processus qui parlent toujours au noyau de votre serveur : une seule faille du noyau ou du runtime suffit à transformer un script douteux en compromission de l'hôte. Pour du code de confiance, le conteneur reste un bon choix.</p>
+
+<h2>Quelle différence réelle entre un conteneur et une VM ?</h2>
+<p>Un conteneur est un processus Linux ordinaire, avec une vue restreinte du système. Docker l'assemble à partir de deux mécanismes du noyau : les namespaces, que la documentation de sécurité de Docker décrit comme « la première et la plus simple forme d'isolation » (un conteneur ne voit pas les processus d'un autre), et les cgroups, qui comptent et plafonnent le CPU, la mémoire et les entrées-sorties. S'y ajoutent un jeu réduit de capabilities et un filtre seccomp.</p>
+<p>Ce qu'un conteneur n'a pas, c'est son propre noyau. Chacun de ses appels système est traité par le noyau de l'hôte, le même qui fait tourner tout le reste. La documentation de gVisor le dit sans détour : avec de simples filtres, la protection repose toujours sur « le noyau Linux monolithique auquel l'application isolée peut encore parler », et la charge de travail n'est qu'« à un appel système d'une compromission de l'hôte ».</p>
+<p>Une machine virtuelle, elle, démarre un noyau invité distinct sur du matériel virtuel fourni par un hyperviseur (KVM sous Linux). Le code de la VM parle au noyau invité. Pour atteindre l'hôte, un attaquant doit d'abord casser ce noyau, puis l'interface, bien plus étroite, entre l'invité et l'hyperviseur.</p>
+
+<h2>Docker suffit-il pour exécuter du code généré par un LLM ?</h2>
+<p>Pas à lui seul. Les réglages par défaut de Docker sont raisonnables, mais ils sont pensés pour faire tourner vos logiciels, pas ceux d'un adversaire :</p>
+<ul>
+<li>le profil seccomp par défaut bloque « environ 44 appels système sur plus de 300 » ; les autres restent accessibles ;</li>
+<li>les user namespaces, qui font correspondre le root du conteneur à un utilisateur sans privilèges sur l'hôte, sont disponibles mais pas activés par défaut ;</li>
+<li>le démon Docker lui-même tourne en root, sauf si vous optez pour le mode rootless.</li>
+</ul>
+<p>Le risque avec le code produit par un LLM n'est pas que le modèle soit malveillant. C'est que ce code peut être orienté par tout ce que l'agent lit : une page web, un README, un commentaire de ticket. Une injection de prompt transforme « exécute ce bout de code » en « exécute le code de quelqu'un d'autre ». Partez donc du principe que le code est hostile, et dimensionnez l'isolation en conséquence.</p>
+
+<h2>Qu'est-ce qui peut mal tourner avec un conteneur ?</h2>
+<p>Deux familles de failles comptent.</p>
+<h3>Les failles du noyau</h3>
+<p>Le noyau étant partagé, toute faille exploitable dans un appel système accessible est une porte de sortie. Le modèle de sécurité de gVisor rappelle que les bogues de l'API du noyau, même vite corrigés, sont « la forme d'exploit la plus courante », et qu'un attaquant qui obtient un accès au niveau du noyau peut prendre le contrôle du reste du système.</p>
+<h3>Les failles du runtime</h3>
+<p>Le logiciel qui met en place le conteneur peut lui aussi se tromper. Le runtime de conteneurs runc a publié CVE-2024-21626, classée « High » avec un score CVSS de 8,6 : une fuite de descripteur de fichier interne permettait de s'échapper du conteneur en donnant accès au système de fichiers de l'hôte. Les versions 1.0.0-rc93 à 1.1.11 étaient touchées, la 1.1.12 corrige le problème. La configuration du conteneur n'avait rien d'anormal : l'évasion venait du runtime.</p>
+<p>Aucune de ces deux familles n'exige d'être root dans le conteneur, et aucun Dockerfile plus strict ne les corrige.</p>
+
+<h2>Qu'est-ce que gVisor, et où se situe-t-il ?</h2>
+<p>gVisor est un « noyau applicatif » qui expose une interface proche de Linux, écrit en Go et exécuté en espace utilisateur. Son composant principal, le Sentry, intercepte les appels système de l'application et les implémente lui-même : aucun appel n'est transmis tel quel à l'hôte, et le Sentry ne fait lui-même qu'un nombre minimal d'appels au noyau de l'hôte. gVisor est livré sous la forme d'un runtime OCI, <code>runsc</code>, qui s'intègre à Docker et Kubernetes : vous gardez vos images et vos outils.</p>
+<p>La contrepartie figure dans sa propre documentation : une compatibilité réduite, un surcoût à chaque appel système, et des performances qui peuvent être médiocres pour les charges très consommatrices d'appels système. Compilations, installations de paquets, accès intensifs au système de fichiers : c'est précisément le quotidien d'un agent de code.</p>
+
+<h2>Qu'est-ce que Firecracker ?</h2>
+<p>Firecracker est un moniteur de machines virtuelles open source qui s'appuie sur KVM pour créer et exécuter des VM légères, appelées microVM. Il a été développé chez Amazon Web Services pour AWS Lambda et AWS Fargate ; l'article publié à NSDI 2020 indique qu'il fait tourner des millions de charges de production et des milliers de milliards de requêtes par mois.</p>
+<p>Son parti pris est le minimalisme : il écarte les périphériques et fonctions superflus pour réduire à la fois l'empreinte mémoire et la surface d'attaque. En production, il tourne sous un processus « jailer » qui pose une barrière de cgroups et de namespaces puis abandonne ses privilèges : même le moniteur est confiné.</p>
+<p>Chaque microVM démarre son propre noyau Linux. Le code qu'elle exécute dispose d'un Linux complet, peut installer des paquets, et ne communique avec l'hôte qu'à travers quelques périphériques virtuels (réseau, disque, vsock).</p>
+
+<h2>Et Kata Containers ?</h2>
+<p>Kata Containers construit des machines virtuelles légères qui s'insèrent dans l'écosystème des conteneurs. Le projet respecte le format d'image OCI et l'interface CRI de Kubernetes, et prend en charge plusieurs hyperviseurs, dont QEMU, Cloud Hypervisor et Firecracker. Si vous utilisez Kubernetes et voulez placer chaque pod dans sa propre VM sans toucher à vos images, Kata est conçu pour cela.</p>
+
+<h2>Combien coûte chaque option en démarrage et en mémoire ?</h2>
+<p>Tous ces coûts ne sont pas publiés sous forme de chiffres. Voici ce que les projets eux-mêmes annoncent.</p>
+<table>
+<thead><tr><th>Option</th><th>Noyau propre ?</th><th>Démarrage (publié)</th><th>Surcoût mémoire (publié)</th><th>Coût principal</th></tr></thead>
+<tbody>
+<tr><td>Conteneur Docker</td><td>Non, noyau de l'hôte partagé</td><td>Aucun chiffre publié</td><td>Pas de réservation fixe ; les cgroups plafonnent</td><td>Frontière la plus faible</td></tr>
+<tr><td>gVisor (<code>runsc</code>)</td><td>Noyau en espace utilisateur (Sentry)</td><td>Non chiffré dans la documentation</td><td>Peut allouer et rendre CPU et mémoire à la volée</td><td>Surcoût par appel système, compatibilité</td></tr>
+<tr><td>MicroVM Firecracker</td><td>Oui, noyau Linux invité</td><td>Moniteur prêt en 8 ms de CPU ; au plus 125 ms de l'ordre de démarrage au <code>/sbin/init</code> invité</td><td>Au plus 5 Mio pour le moniteur, plus la mémoire de l'invité</td><td>Mémoire de l'invité réservée par VM</td></tr>
+<tr><td>Kata Containers</td><td>Oui, via un hyperviseur</td><td>Dépend de l'hyperviseur</td><td>Dépend de l'hyperviseur</td><td>Une couche de plus dans le runtime des pods</td></tr>
+</tbody>
+</table>
+<p>Lisez les chiffres de Firecracker avec attention. Les 125 ms sont mesurés avec un noyau et un système de fichiers racine minimaux, console série désactivée ; les 5 Mio valent pour un invité à 1 vCPU et 128 Mio. Une vraie image d'agent, avec une distribution complète et vos outils, a plus de travail avant d'être prête : considérez ces valeurs comme un plancher. La spécification vise aussi plus de 95 % des performances de calcul du bare metal, un chiffre qu'elle marque comme en attente de test d'intégration.</p>
+<p>Le coût structurel de toute VM est celui que nomme la documentation de gVisor : les ressources sont allouées à l'avance et un noyau distinct doit démarrer. Un conteneur ou un bac à sable gVisor n'utilise que la mémoire qu'il touche ; une VM réserve d'emblée la mémoire de son invité. Mettre les VM en pause entre deux tours de l'agent, ou les figer sur disque, permet d'en récupérer une partie.</p>
+
+<h2>Quand un conteneur suffit-il ?</h2>
+<p>Un conteneur est une frontière raisonnable quand le code et la machine sont à vous :</p>
+<ul>
+<li>vous avez écrit ou relu le code, par exemple la CI de vos propres dépôts, ou un agent qui n'appelle qu'un jeu d'outils fixe ;</li>
+<li>l'hôte est dédié : aucune charge d'un autre client ne partage le noyau ;</li>
+<li>rien de précieux n'est accessible : pas d'identifiants cloud sur l'hôte, pas de réseau interne, pas de volumes partagés ;</li>
+<li>vous avez appliqué le durcissement documenté par Docker : retirer toutes les capabilities inutiles, garder le profil seccomp par défaut ou un plus strict, activer les user namespaces ou le mode rootless, et tenir runc à jour.</li>
+</ul>
+<p>Dès que le code vient d'un modèle qui lit des contenus non fiables, ou que plusieurs utilisateurs partagent un hôte, passez à gVisor ou à une VM. Si la charge sollicite beaucoup le noyau (compilations, installations, suites de tests), une microVM convient en général mieux que gVisor.</p>
+
+<h2>Où se place Hangar ?</h2>
+<p><a href="/fr/ai">Hangar</a> attribue à chaque agent IA sa propre microVM Firecracker sur KVM, avec son propre noyau Linux et son propre disque. Le réseau est coupé par défaut et ne s'ouvre que sur demande à la création, ce qui limite ce qu'un code injecté peut atteindre, même à l'intérieur de la VM. Sur notre preuve de concept, nous avons mesuré environ 3 s entre l'appel d'API et une VM prête, et environ 25 ms pour réveiller une VM hibernée (jusqu'à 250 VM sur un serveur, le 8 décembre 2026).</p>
+<p>Le service tourne sur des serveurs que nous exploitons en France, avec sa première région (eu-1) en bêta ouverte, sous droit européen. Il coûte 0,015 € par Go-heure, facturé à la seconde : 0,03 €/h pour 1 vCPU et 2 Go. Une VM en pause est gratuite. Pas de GPU. Pour comparer avec les autres fournisseurs de sandboxes, voyez <a href="/fr/blog/prix-vm-agents-ia-comparatif">notre comparatif des prix</a> ou la <a href="/fr/pricing">page Tarifs</a>.</p>
+
+ </article>
+ <section class="cta"><canvas class="glass" data-preset="night"></canvas><div><h2>Donnez à vos agents leur propre VM.</h2><p>Hangar est en bêta ouverte. Obtenez une clé d'API gratuite en une minute : un e-mail, un clic.</p><a class="b1" href="#early-access" data-wl>Obtenir une clé d'API</a></div></section>
+ <section class="refs"><b>Sources</b><ol><li><a href="https://docs.docker.com/engine/security/" rel="nofollow noopener" target="_blank">Docker : Docker Engine security</a></li><li><a href="https://docs.docker.com/engine/security/seccomp/" rel="nofollow noopener" target="_blank">Docker : Seccomp security profiles</a></li><li><a href="https://github.com/opencontainers/runc/security/advisories/GHSA-xr7r-f8xq-vfvv" rel="nofollow noopener" target="_blank">Avis de sécurité runc GHSA-xr7r-f8xq-vfvv (CVE-2024-21626)</a></li><li><a href="https://gvisor.dev/docs/" rel="nofollow noopener" target="_blank">gVisor : What is gVisor?</a></li><li><a href="https://gvisor.dev/docs/architecture_guide/intro/" rel="nofollow noopener" target="_blank">gVisor : Introduction to gVisor security</a></li><li><a href="https://gvisor.dev/docs/architecture_guide/security/" rel="nofollow noopener" target="_blank">gVisor : Security model</a></li><li><a href="https://github.com/firecracker-microvm/firecracker" rel="nofollow noopener" target="_blank">Dépôt Firecracker (README)</a></li><li><a href="https://github.com/firecracker-microvm/firecracker/blob/main/SPECIFICATION.md" rel="nofollow noopener" target="_blank">Spécification de Firecracker</a></li><li><a href="https://www.usenix.org/conference/nsdi20/presentation/agache" rel="nofollow noopener" target="_blank">Agache et al., Firecracker: Lightweight Virtualization for Serverless Applications (NSDI 2020)</a></li><li><a href="https://katacontainers.io/" rel="nofollow noopener" target="_blank">Kata Containers</a></li></ol></section>
+ <section class="refs next"><b>À lire ensuite</b><ul><li><a href="/fr/blog/prix-vm-agents-ia-comparatif">Combien coûte une sandbox pour agent IA ?</a></li><li><a href="/fr/blog/alternatives-e2b">Alternatives à E2B : quelle sandbox pour vos agents IA ?</a></li><li><a href="/fr/blog/executer-code-agents-ia-en-europe">Où exécuter le code de vos agents IA sans sortir de l'UE ?</a></li><li><a href="/fr/ai">Hangar pour les agents IA</a></li><li><a href="/fr/pricing">Tarifs</a></li><li><a href="/fr/sovereignty">Souveraineté</a></li><li><a href="/fr/docs">Docs</a></li></ul></section>
+</main>
+<footer class="foot">
+ <div><a class="word" href="/fr/" style="font-style:italic;font-size:22px;color:var(--ink)">hangar</a><p class="note" style="margin-top:12px">Des VM pour les agents IA. Exploitées depuis la France, sur des serveurs européens, sous droit européen.</p></div>
+ <div><b>Produit</b><a href="/fr/docs">Docs</a><a href="/fr/pricing">Tarifs</a><a href="/fr/docs#mcp">Serveur MCP</a><a href="/fr/ai">Pour les agents IA</a><a href="/fr/status">État des services</a><a href="https://github.com/hangarhq/hangar">GitHub</a></div>
+ <div><b>Société</b><a href="/fr/sovereignty">Souveraineté</a><a href="/fr/security">Sécurité</a></div>
+ <div><b>Juridique</b><a href="/fr/terms">Conditions</a><a href="/fr/privacy">Confidentialité</a><a>Fabriqué en Europe</a></div>
+</footer>
+<script src="/assets/site.js"></script>
+</body>
+</html>
