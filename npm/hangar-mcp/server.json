@@ -1,0 +1,56 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.hangarhq/hangar",
+  "title": "Hangar",
+  "description": "Firecracker microVMs in Europe for coding agents: run code, tests and Docker. Nothing kept.",
+  "websiteUrl": "https://usehangar.ai",
+  "repository": {
+    "url": "https://github.com/hangarhq/hangar",
+    "source": "github",
+    "subfolder": "npm/hangar-mcp"
+  },
+  "version": "0.2.2",
+  "packages": [
+    {
+      "registryType": "npm",
+      "identifier": "@gethangar/mcp",
+      "version": "0.2.2",
+      "transport": {
+        "type": "stdio"
+      },
+      "environmentVariables": [
+        {
+          "name": "HANGAR_API_KEY",
+          "description": "Your Hangar API key (mvm_...). Free key at https://usehangar.ai",
+          "isRequired": true,
+          "isSecret": true,
+          "format": "string"
+        },
+        {
+          "name": "HANGAR_URL",
+          "description": "API endpoint. Defaults to https://api.usehangar.ai",
+          "isRequired": false,
+          "format": "string"
+        },
+        {
+          "name": "HANGAR_TOOLS",
+          "description": "Comma-separated list of tools to expose. Defaults to all.",
+          "isRequired": false,
+          "format": "string"
+        },
+        {
+          "name": "HANGAR_DEFAULT_MEM_MIB",
+          "description": "Default VM memory in MiB (1024, 2048 or 4096).",
+          "isRequired": false,
+          "format": "string"
+        },
+        {
+          "name": "HANGAR_DEFAULT_INTERNET",
+          "description": "Give new VMs internet access by default (true or false).",
+          "isRequired": false,
+          "format": "string"
+        }
+      ]
+    }
+  ]
+}

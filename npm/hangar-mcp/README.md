@@ -75,3 +75,7 @@ Ask your agent, for example:
 | `HANGAR_TOOLS` | Comma-separated list of the tools to expose, for example `create_vm,run_command,destroy_vm`. Default: all. |
 | `HANGAR_DEFAULT_MEM_MIB` | Memory of a new VM when the agent does not say. Default: `1024`. |
 | `HANGAR_DEFAULT_INTERNET` | `1` to give new VMs internet access unless the agent says otherwise. Default: off. |
+
+## License
+
+MIT. Source: https://github.com/hangarhq/hangar

@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Hangar MCP server (stdio). No dependencies: line-delimited JSON-RPC on stdin/stdout,
 // and the Hangar API over HTTPS with Node's fetch. Nothing is written to the local disk.
-const VERSION = "0.2.1";
+const VERSION = "0.2.2";
 const DEFAULT_URL = "https://api.usehangar.ai";
 const URL_BASE = (process.env.HANGAR_URL || DEFAULT_URL).replace(/\/+$/, "");
 // Defaults chosen during setup (npx @gethangar/mcp): the agent can still override them per VM.

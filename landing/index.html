@@ -67,6 +67,21 @@
 
 <hr class="rule">
 
+<section class="sec tight" id="use-cases">
+ <div class="kick">Use cases</div>
+ <h2 class="h2">What to ask your agent. <em>Six prompts to copy.</em></h2>
+ <p class="lead2" style="max-width:820px;margin-top:22px">Once the MCP server is connected, you do not call Hangar yourself: you tell your agent what you want, and it creates the VM, works in it and destroys it.</p>
+ <div class="uses">
+  <div class="use"><b>Check a script before you run it</b><p>Run this install script in a Hangar VM, without internet. Tell me which files it creates or changes and what it tries to download.</p><span class="tag">Free plan</span></div>
+  <div class="use"><b>Run code your agent just wrote</b><p>Write a Python script that deduplicates this CSV export, run it in a Hangar VM on the sample I pasted, and show me the result before touching my files.</p><span class="tag">Free plan</span></div>
+  <div class="use"><b>Crunch a file without installing anything</b><p>Here is last month's export. In a Hangar VM, compute revenue per country with Python and give me the ten largest.</p><span class="tag">Free plan</span></div>
+  <div class="use"><b>Test a repository on a clean machine</b><p>Create a Hangar VM with internet access, clone our repository, follow the README to install it and run the tests. Tell me where a new developer would get stuck.</p><span class="tag pro">Needs internet · Pro</span></div>
+  <div class="use"><b>Try a risky upgrade first</b><p>In a Hangar VM with internet, upgrade this project to the latest major version of its framework, run the tests and list what breaks.</p><span class="tag pro">Needs internet · Pro</span></div>
+  <div class="use"><b>Bring up a whole stack</b><p>In a Hangar VM with 2 GB and internet, start our docker-compose file, wait for the API and call /health. Show me the logs if it fails.</p><span class="tag pro">Needs internet · Pro</span></div>
+ </div>
+ <div class="ctas" style="margin-top:44px"><a class="b2" href="/docs">Set it up in two minutes</a></div>
+</section>
+
 <section class="sec tight trust" id="untrusted-code">
  <div class="kick">Untrusted code</div>
  <h2 class="h2">Run code you do not trust. <em>Nothing gets out.</em></h2>
