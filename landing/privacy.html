@@ -44,12 +44,13 @@
 <li><b>When you run VMs:</b> for each VM, its size, when it started and stopped, and how long it ran. This is what billing is based on.</li>
 <li><b>Your API key:</b> we store a hash of it, never the key itself. That is why it is shown only once.</li>
 <li><b>Your IP address:</b> used in memory to limit sign-up abuse, for one hour at most. It is never written to disk or to a log.</li>
+<li><b>When you browse this website:</b> the pages you view and the buttons you click, to know which pages are useful, and the technical errors the page runs into, to fix them. A cookie recognises your browser for up to one year. You can refuse at any time: <a href="#" data-consent style="text-decoration:underline">refuse or allow the measurement</a>. If you refuse, or if your browser sends the Global Privacy Control signal, nothing is measured and the cookie is deleted.</li>
 <li><b>Emails you send us:</b> kept in our mailbox so we can answer.</li>
 </ul>
 <h2>What we do not collect</h2>
 <ul>
 <li><b>What runs in your VMs.</b> Commands and their output are never logged. Each VM's disk and memory are encrypted with a key that exists only while the VM lives; destroying the VM makes them unreadable. We keep no backup of VM content.</li>
-<li><b>Tracking.</b> This website sets no cookie and runs no analytics.</li>
+<li><b>Your screen.</b> We never record your screen, we show no ads, and we do not link your visits to your email address or your key.</li>
 </ul>
 <h2>Who else sees it</h2>
 <table class="cmp"><thead><tr><th>Provider</th><th>What for</th><th>What it sees</th></tr></thead><tbody>
@@ -57,9 +58,10 @@
 <tr><td>Vercel (United States)</td><td>Hosting of this website</td><td>Your IP address and the pages you request. Not your email address: the forms post straight to our API in France.</td></tr>
 <tr><td>Resend (United States, EU region)</td><td>Sending the sign-up email</td><td>Your email address and the content of that email.</td></tr>
 <tr><td>Hostinger (Lithuania)</td><td>Our mailbox and domain name</td><td>Emails you send us.</td></tr>
+<tr><td>PostHog (United States)</td><td>Audience measurement of this website, unless you refuse it</td><td>The pages you view and the buttons you click, your browser type and approximate location. Your IP address is discarded on arrival. Never your email address or your key.</td></tr>
 <tr><td>Google Fonts (United States)</td><td>The fonts of this website</td><td>Your IP address when the page loads.</td></tr>
 </tbody></table>
-<p>Vercel, Resend and Google are American companies, so the data they handle may be processed outside the European Union. None of them ever sees what runs in your VMs: that stays on the servers in France.</p>
+<p>Vercel, Resend, PostHog and Google are American companies, so the data they handle may be processed outside the European Union. None of them ever sees what runs in your VMs: that stays on the servers in France.</p>
 <h2>How long we keep it</h2>
 <ul>
 <li>A sign-up link you never opened is deleted after 24 hours.</li>
@@ -68,7 +70,7 @@
 </ul>
 <h2>Your rights</h2>
 <p>Under the GDPR you can ask to see, correct, export or delete your data, and object to its use. Write to <a href="mailto:hello@usehangar.ai">hello@usehangar.ai</a>; we answer within a month. You can also complain to the French data protection authority, the <a href="https://www.cnil.fr" rel="noopener">CNIL</a>.</p>
- <p class="note2" style="margin-top:48px">Last updated: 9 December 2026</p>
+ <p class="note2" style="margin-top:48px">Last updated: 10 December 2026</p>
 </main>
 <footer class="foot">
  <div><a class="word" href="/" style="font-style:italic;font-size:22px;color:var(--ink)">hangar</a><p class="note" style="margin-top:12px">VMs for AI agents. Operated from France, on European servers, under EU law.</p></div>

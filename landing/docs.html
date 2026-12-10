@@ -34,7 +34,7 @@
 <div class="docs">
  <nav>
   <b>Get started</b><a class="cur" href="#quick">Quickstart</a><a href="#keys">API keys</a><a href="#first">First task</a>
-  <b>Guides</b><a href="#vm">What is in a VM</a><a href="#life">Lifecycle</a><a href="#docker">Docker</a><a href="#files">Files</a><a href="#network">Network</a><a href="#data">Data retention</a>
+  <b>Guides</b><a href="#vm">What is in a VM</a><a href="#life">Lifecycle</a><a href="#docker">Docker</a><a href="#files">Files</a><a href="#network">Network</a><a href="#data">Data retention</a><a href="#inference">Models in Europe</a>
   <b>Reference</b><a href="#tools">MCP tools</a><a href="#rest">REST API</a><a href="#errors">Errors</a><a href="#limits">Limits</a>
  </nav>
  <article>
@@ -112,8 +112,53 @@ run its test suite and tell me how many tests pass. Destroy the VM when you are 
    <li><b>No side copies.</b> The host has no swap and writes no crash dumps. Commands and their output are never logged.</li>
    <li><b>Restart means erase.</b> If our service stops or crashes, every VM is destroyed.</li>
   </ul>
-  <p>What we do keep: billing records (key name, VM identifier, memory, vCPUs, start, end, running time) and the HTTP method, path and status of each API call.</p>
-  <p class="note2">Limits you should know. While a VM is running, its memory is in clear on the host, so a host administrator could technically read it; a command can also linger briefly in our service's memory after it ran. And Hangar covers the sandbox only: what your agent sends to its model provider follows that provider's retention terms.</p>
+  <p>What we do keep: billing records (key name, VM identifier, memory, vCPUs, start, end, running time) the HTTP method, path and status of each API call, and token counts per model for the model gateway.</p>
+  <p class="note2">Limits you should know. While a VM is running, its memory is in clear on the host, so a host administrator could technically read it; a command can also linger briefly in our service's memory after it ran. And the sandbox only covers execution: what your agent sends to its model provider follows that provider's terms, unless you use <a href="#inference">our models in Europe</a>.</p>
+
+  <h2 id="inference">Models in Europe <span class="badge">beta</span></h2>
+  <p>Hangar can also serve the model, so your prompts stay in Europe too. <code>https://api.usehangar.ai/v1</code> speaks the OpenAI chat completions API, streaming and tool calls included, with your Hangar key. Requests are relayed to <b>OVHcloud AI Endpoints</b>, served from France by a French company. We log and store none of the content: only token counts per model, for billing.</p>
+  <div class="blk"><div class="bar"><span>curl</span><button type="button">Copy</button></div>
+<pre>curl https://api.usehangar.ai/v1/chat/completions \
+  -H "Authorization: Bearer $HANGAR_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"model": "gpt-oss-120b", "stream": true,
+       "messages": [{"role": "user", "content": "Write a Python function that parses ISO dates."}]}'
+</pre></div>
+  <p>Any agent that takes an OpenAI-compatible endpoint works. With OpenCode, the model and the machines both run in Europe:</p>
+  <div class="blk"><div class="bar"><span>opencode.json</span><button type="button">Copy</button></div>
+<pre>{
+  "$schema": "https://opencode.ai/config.json",
+  "provider": {
+    "hangar": {
+      "npm": "@ai-sdk/openai-compatible",
+      "name": "Hangar (EU)",
+      "options": { "baseURL": "https://api.usehangar.ai/v1", "apiKey": "{env:HANGAR_API_KEY}" },
+      "models": { "Qwen3.5-397B-A17B": {}, "gpt-oss-120b": {} }
+    }
+  },
+  "mcp": {
+    "hangar": { "type": "local", "command": ["npx", "-y", "@gethangar/mcp"],
+                "environment": { "HANGAR_API_KEY": "{env:HANGAR_API_KEY}" } }
+  }
+}</pre></div>
+  <h3>Available models</h3>
+  <p>Prices are the provider's, in US dollars per million tokens (input / output). The live list is at <code>GET https://api.usehangar.ai/v1/models</code>, no key needed.</p>
+  <table class="models">
+   <tr><th>Model</th><td><b>From</b></td><td><b>Context</b></td><td><b>In / out</b></td></tr>
+   <tr><th><code>Qwen3.5-397B-A17B</code></th><td>Qwen</td><td>256k</td><td>0.71 / 4.25</td></tr>
+   <tr><th><code>Qwen3.8-27B</code></th><td>Qwen</td><td>256k</td><td>0.47 / 3.19</td></tr>
+   <tr><th><code>qwen3.6-35b-a3b</code></th><td>Qwen</td><td>256k</td><td>0.20 / 1.33</td></tr>
+   <tr><th><code>DeepSeek-V4.1-Flash-1017</code></th><td>DeepSeek</td><td>1M</td><td>0.31 / 1.25</td></tr>
+   <tr><th><code>gpt-oss-120b</code></th><td>OpenAI</td><td>128k</td><td>0.09 / 0.47</td></tr>
+   <tr><th><code>gpt-oss-20b</code></th><td>OpenAI</td><td>128k</td><td>0.05 / 0.18</td></tr>
+   <tr><th><code>Mistral-Small-3.2-24B-Instruct-2506</code></th><td>mistralai</td><td>128k</td><td>0.10 / 0.31</td></tr>
+   <tr><th><code>Meta-Llama-3_3-70B-Instruct</code></th><td>meta-llama</td><td>128k</td><td>0.74 / 0.74</td></tr>
+   <tr><th><code>gemma-4-26b-a4b</code></th><td>Google DeepMind</td><td>256k</td><td>0.10 / 0.41</td></tr>
+   <tr><th><code>nemotron3-nano-30b</code></th><td>NVIDIA</td><td>256k</td><td>0.06 / 0.23</td></tr>
+   <tr><th><code>laguna-xs-2.1</code></th><td>poolside</td><td>128k</td><td>0.06 / 0.12</td></tr>
+   <tr><th><code>Qwen3.5-9B</code></th><td>Qwen</td><td>256k</td><td>0.12 / 0.18</td></tr>
+  </table>
+  <p class="note2">During the beta, model usage is included up to a monthly budget at these prices: 1 USD on the free plan, 10 USD on Pro. Past it, the API answers 402 until the 1st of the month. These are open models: strong for coding and tools, but not at the level of the best closed models on long, hard tasks. Where a model was trained does not matter for your data: it runs on OVHcloud servers in France.</p>
 
   <h2 id="tools">MCP tools</h2>
   <table>

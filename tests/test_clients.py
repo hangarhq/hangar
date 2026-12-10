@@ -90,7 +90,8 @@ def test_admin_has_no_per_client_quota_but_global_cap(server, keys, monkeypatch)
 def test_me(server, keys):  # noqa: F811
     call(server, "POST", "/vms", {}, token=keys["acme"])
     assert call(server, "GET", "/me", token=keys["acme"])[1] == {"client": "acme", "admin": False,
-                                                                  "max_vms": 2, "vms": 1}
+                                                                  "max_vms": 2, "vms": 1, "plan": "custom", "packs": 0,
+                                                                  "inference": {"spent_usd": 0, "budget_usd": api.INFERENCE_BUDGET_PRO_USD}}
     assert call(server, "GET", "/me", token=keys["ops"])[1]["max_vms"] is None
 
 

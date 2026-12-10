@@ -123,7 +123,7 @@
 
 <section class="sov">
  <canvas class="glass" data-preset="europe"></canvas>
- <div><div class="kick" style="color:#E9E5DC">Sovereignty</div><h2 class="h2">Your agents' data never leaves Europe.</h2><div class="ctas" style="margin-top:30px"><a class="b1" href="/sovereignty">How we guarantee it</a></div></div>
+ <div><div class="kick" style="color:#E9E5DC">Sovereignty</div><h2 class="h2">Your agents' code runs in Europe. Nothing is kept.</h2><div class="ctas" style="margin-top:30px"><a class="b1" href="/sovereignty">How we guarantee it</a></div></div>
  <div class="proofs">
   <div><span>Company</span><span>Independent, run from France. No US parent, no outside shareholder.</span></div>
   <div><span>Servers</span><span>Bare metal we operate in European data centres, starting in France.</span></div>
@@ -173,6 +173,7 @@
   <details><summary>Can my agent reach the internet?</summary><p>Not by default: a new VM has no network at all. You turn internet on when you create the VM, outbound only. Per-domain allow lists are not available yet.</p></details>
   <details><summary>Which images can I use?</summary><p>Ready-made Python, Node, Go and browser images, or any OCI image you push. We turn it into a VM image on the fly.</p></details>
   <details><summary>Do you have GPUs?</summary><p>No. Hangar is CPU only, built for agents that write and run code, scrape, parse and test. Call your model wherever you like.</p></details>
+  <details><summary>Does the model run on Hangar?</summary><p>Hangar runs the code; the model runs where you choose, and your prompts go there. If you want them to stay in Europe too, use <a href="/docs#inference">our model gateway</a> (beta): open models served from France, with the same key and nothing kept.</p></details>
   <details><summary>Can we run it on our own servers?</summary><p>Yes. <a href="https://github.com/hangarhq/hangar">The code is on GitHub</a> under the MIT licence, with the scripts that prepare a server: you need Linux with KVM, on bare metal. It is young software; write to us if you want help running it on your own servers.</p></details>
  </div>
 </section>

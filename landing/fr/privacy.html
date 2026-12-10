@@ -44,12 +44,13 @@
 <li><b>Quand vous lancez des VM :</b> pour chaque VM, sa taille, ses heures de début et de fin, et sa durée de fonctionnement. C'est la base de la facturation.</li>
 <li><b>Votre clé d'API :</b> nous en stockons une empreinte, jamais la clé elle-même. C'est pour cela qu'elle n'est affichée qu'une fois.</li>
 <li><b>Votre adresse IP :</b> utilisée en mémoire pour limiter les abus à l'inscription, une heure au plus. Elle n'est jamais écrite sur disque ni dans un journal.</li>
+<li><b>Quand vous naviguez sur ce site :</b> les pages consultées et les boutons cliqués, pour savoir quelles pages sont utiles, ainsi que les erreurs techniques rencontrées par la page, pour les corriger. Un cookie reconnaît votre navigateur pendant un an au plus. Vous pouvez refuser à tout moment : <a href="#" data-consent style="text-decoration:underline">refuser ou autoriser la mesure</a>. Si vous refusez, ou si votre navigateur envoie le signal Global Privacy Control, rien n'est mesuré et le cookie est supprimé.</li>
 <li><b>Les e-mails que vous nous envoyez :</b> conservés dans notre boîte pour vous répondre.</li>
 </ul>
 <h2>Ce que nous ne collectons pas</h2>
 <ul>
 <li><b>Ce qui tourne dans vos VM.</b> Les commandes et leurs sorties ne sont jamais journalisées. Le disque et la mémoire de chaque VM sont chiffrés avec une clé qui n'existe que tant que la VM vit ; détruire la VM les rend illisibles. Nous ne gardons aucune sauvegarde du contenu des VM.</li>
-<li><b>Le pistage.</b> Ce site ne dépose aucun cookie et n'utilise aucun outil de mesure d'audience.</li>
+<li><b>Votre écran.</b> Nous n'enregistrons jamais votre écran, nous n'affichons aucune publicité, et nous ne relions pas vos visites à votre adresse e-mail ni à votre clé.</li>
 </ul>
 <h2>Qui d'autre y a accès</h2>
 <table class="cmp"><thead><tr><th>Prestataire</th><th>Rôle</th><th>Ce qu'il voit</th></tr></thead><tbody>
@@ -57,9 +58,10 @@
 <tr><td>Vercel (États-Unis)</td><td>Hébergement de ce site</td><td>Votre adresse IP et les pages demandées. Pas votre adresse e-mail : les formulaires écrivent directement à notre API en France.</td></tr>
 <tr><td>Resend (États-Unis, région UE)</td><td>Envoi de l'e-mail d'inscription</td><td>Votre adresse e-mail et le contenu de cet e-mail.</td></tr>
 <tr><td>Hostinger (Lituanie)</td><td>Notre boîte e-mail et le nom de domaine</td><td>Les e-mails que vous nous envoyez.</td></tr>
+<tr><td>PostHog (États-Unis)</td><td>La mesure d'audience de ce site, sauf si vous la refusez</td><td>Les pages que vous consultez et les boutons que vous cliquez, votre type de navigateur et votre localisation approximative. Votre adresse IP est écartée à l'arrivée. Jamais votre adresse e-mail ni votre clé.</td></tr>
 <tr><td>Google Fonts (États-Unis)</td><td>Les polices de ce site</td><td>Votre adresse IP au chargement de la page.</td></tr>
 </tbody></table>
-<p>Vercel, Resend et Google sont des sociétés américaines : les données qu'elles traitent peuvent l'être hors de l'Union européenne. Aucune ne voit jamais ce qui tourne dans vos VM : cela reste sur les serveurs en France.</p>
+<p>Vercel, Resend, PostHog et Google sont des sociétés américaines : les données qu'elles traitent peuvent l'être hors de l'Union européenne. Aucune ne voit jamais ce qui tourne dans vos VM : cela reste sur les serveurs en France.</p>
 <h2>Combien de temps</h2>
 <ul>
 <li>Un lien d'inscription jamais ouvert est supprimé au bout de 24 heures.</li>
@@ -68,7 +70,7 @@
 </ul>
 <h2>Vos droits</h2>
 <p>Le RGPD vous permet de demander l'accès à vos données, leur rectification, leur export ou leur suppression, et de vous opposer à leur utilisation. Écrivez à <a href="mailto:hello@usehangar.ai">hello@usehangar.ai</a> ; nous répondons sous un mois. Vous pouvez aussi saisir la <a href="https://www.cnil.fr" rel="noopener">CNIL</a>.</p>
- <p class="note2" style="margin-top:48px">Dernière mise à jour : 9 décembre 2026</p>
+ <p class="note2" style="margin-top:48px">Dernière mise à jour : 10 décembre 2026</p>
 </main>
 <footer class="foot">
  <div><a class="word" href="/fr/" style="font-style:italic;font-size:22px;color:var(--ink)">hangar</a><p class="note" style="margin-top:12px">Des VM pour les agents IA. Exploitées depuis la France, sur des serveurs européens, sous droit européen.</p></div>

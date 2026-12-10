@@ -34,7 +34,7 @@
 <div class="docs">
  <nav>
   <b>Premiers pas</b><a class="cur" href="#quick">Démarrage rapide</a><a href="#keys">Clés d'API</a><a href="#first">Première tâche</a>
-  <b>Guides</b><a href="#vm">Contenu d'une VM</a><a href="#life">Cycle de vie</a><a href="#docker">Docker</a><a href="#files">Fichiers</a><a href="#network">Réseau</a><a href="#data">Rétention des données</a>
+  <b>Guides</b><a href="#vm">Contenu d'une VM</a><a href="#life">Cycle de vie</a><a href="#docker">Docker</a><a href="#files">Fichiers</a><a href="#network">Réseau</a><a href="#data">Rétention des données</a><a href="#inference">Modèles en Europe</a>
   <b>Référence</b><a href="#tools">Outils MCP</a><a href="#rest">API REST</a><a href="#errors">Erreurs</a><a href="#limits">Limites</a>
  </nav>
  <article>
@@ -112,8 +112,53 @@ lance sa suite de tests et dis-moi combien passent. Détruis la VM à la fin.</p
    <li><b>Aucune copie annexe.</b> L'hôte n'a pas de swap et n'écrit aucune image mémoire en cas de plantage. Les commandes et leurs sorties ne sont jamais journalisées.</li>
    <li><b>Redémarrer, c'est effacer.</b> Si notre service s'arrête ou plante, toutes les VM sont détruites.</li>
   </ul>
-  <p>Ce que nous gardons : les données de facturation (nom de la clé, identifiant de VM, mémoire, vCPU, début, fin, temps d'exécution) et la méthode, le chemin et le code HTTP de chaque appel d'API.</p>
-  <p class="note2">Les limites à connaître. Tant qu'une VM tourne, sa mémoire est en clair sur l'hôte : un administrateur de l'hôte pourrait techniquement la lire, et une commande peut rester brièvement dans la mémoire de notre service après son exécution. Hangar ne couvre que le bac à sable : ce que votre agent envoie à son fournisseur de modèle suit les règles de rétention de ce fournisseur.</p>
+  <p>Ce que nous gardons : les données de facturation (nom de la clé, identifiant de VM, mémoire, vCPU, début, fin, temps d'exécution) la méthode, le chemin et le code HTTP de chaque appel d'API, et le nombre de tokens par modèle pour la passerelle de modèles.</p>
+  <p class="note2">Les limites à connaître. Tant qu'une VM tourne, sa mémoire est en clair sur l'hôte : un administrateur de l'hôte pourrait techniquement la lire, et une commande peut rester brièvement dans la mémoire de notre service après son exécution. Le bac à sable ne couvre que l'exécution : ce que votre agent envoie à son fournisseur de modèle suit les règles de ce fournisseur, sauf si vous utilisez <a href="#inference">nos modèles en Europe</a>.</p>
+
+  <h2 id="inference">Modèles en Europe <span class="badge">bêta</span></h2>
+  <p>Hangar peut aussi servir le modèle, pour que vos prompts restent eux aussi en Europe. <code>https://api.usehangar.ai/v1</code> parle l'API chat completions d'OpenAI, streaming et appels d'outils compris, avec votre clé Hangar. Les requêtes sont relayées vers <b>OVHcloud AI Endpoints</b>, servi depuis la France par une entreprise française. Nous ne journalisons et ne stockons rien du contenu : seulement le nombre de tokens par modèle, pour la facturation.</p>
+  <div class="blk"><div class="bar"><span>curl</span><button type="button">Copier</button></div>
+<pre>curl https://api.usehangar.ai/v1/chat/completions \
+  -H "Authorization: Bearer $HANGAR_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"model": "gpt-oss-120b", "stream": true,
+       "messages": [{"role": "user", "content": "Écris une fonction Python qui lit des dates ISO."}]}'
+</pre></div>
+  <p>Tout agent qui accepte un point d'accès compatible OpenAI convient. Avec OpenCode, le modèle et les machines tournent tous deux en Europe :</p>
+  <div class="blk"><div class="bar"><span>opencode.json</span><button type="button">Copier</button></div>
+<pre>{
+  "$schema": "https://opencode.ai/config.json",
+  "provider": {
+    "hangar": {
+      "npm": "@ai-sdk/openai-compatible",
+      "name": "Hangar (EU)",
+      "options": { "baseURL": "https://api.usehangar.ai/v1", "apiKey": "{env:HANGAR_API_KEY}" },
+      "models": { "Qwen3.5-397B-A17B": {}, "gpt-oss-120b": {} }
+    }
+  },
+  "mcp": {
+    "hangar": { "type": "local", "command": ["npx", "-y", "@gethangar/mcp"],
+                "environment": { "HANGAR_API_KEY": "{env:HANGAR_API_KEY}" } }
+  }
+}</pre></div>
+  <h3>Modèles disponibles</h3>
+  <p>Prix du fournisseur, en dollars US par million de tokens (entrée / sortie). La liste à jour : <code>GET https://api.usehangar.ai/v1/models</code>, sans clé.</p>
+  <table class="models">
+   <tr><th>Modèle</th><td><b>Origine</b></td><td><b>Contexte</b></td><td><b>Entrée / sortie</b></td></tr>
+   <tr><th><code>Qwen3.5-397B-A17B</code></th><td>Qwen</td><td>256k</td><td>0.71 / 4.25</td></tr>
+   <tr><th><code>Qwen3.8-27B</code></th><td>Qwen</td><td>256k</td><td>0.47 / 3.19</td></tr>
+   <tr><th><code>qwen3.6-35b-a3b</code></th><td>Qwen</td><td>256k</td><td>0.20 / 1.33</td></tr>
+   <tr><th><code>DeepSeek-V4.1-Flash-1017</code></th><td>DeepSeek</td><td>1M</td><td>0.31 / 1.25</td></tr>
+   <tr><th><code>gpt-oss-120b</code></th><td>OpenAI</td><td>128k</td><td>0.09 / 0.47</td></tr>
+   <tr><th><code>gpt-oss-20b</code></th><td>OpenAI</td><td>128k</td><td>0.05 / 0.18</td></tr>
+   <tr><th><code>Mistral-Small-3.2-24B-Instruct-2506</code></th><td>mistralai</td><td>128k</td><td>0.10 / 0.31</td></tr>
+   <tr><th><code>Meta-Llama-3_3-70B-Instruct</code></th><td>meta-llama</td><td>128k</td><td>0.74 / 0.74</td></tr>
+   <tr><th><code>gemma-4-26b-a4b</code></th><td>Google DeepMind</td><td>256k</td><td>0.10 / 0.41</td></tr>
+   <tr><th><code>nemotron3-nano-30b</code></th><td>NVIDIA</td><td>256k</td><td>0.06 / 0.23</td></tr>
+   <tr><th><code>laguna-xs-2.1</code></th><td>poolside</td><td>128k</td><td>0.06 / 0.12</td></tr>
+   <tr><th><code>Qwen3.5-9B</code></th><td>Qwen</td><td>256k</td><td>0.12 / 0.18</td></tr>
+  </table>
+  <p class="note2">Pendant la bêta, l'usage des modèles est inclus jusqu'à un budget mensuel à ces prix : 1 USD en gratuit, 10 USD en Pro. Au-delà, l'API répond 402 jusqu'au 1er du mois. Ce sont des modèles ouverts : solides pour le code et les outils, mais pas au niveau des meilleurs modèles fermés sur les tâches longues et difficiles. L'endroit où un modèle a été entraîné ne change rien pour vos données : il tourne sur des serveurs OVHcloud en France.</p>
 
   <h2 id="tools">Outils MCP</h2>
   <table>

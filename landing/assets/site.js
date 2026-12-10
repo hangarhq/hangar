@@ -218,13 +218,13 @@ You only pay for the seconds they ran.</span>`]};
 $$('.blk').forEach(b=>{const tabs=[...b.querySelectorAll('.bar span')],pres=[...b.querySelectorAll('pre')];
  const show=i=>{tabs.forEach((t,j)=>t.classList.toggle('cur',i==j));pres.forEach((p,j)=>p.style.display=i==j?'':'none')};
  tabs.forEach((t,i)=>t.onclick=()=>show(i));if(tabs.length)show(0);
- const btn=b.querySelector('button');if(btn)btn.onclick=()=>{const p=pres.find(p=>p.style.display!='none')||pres[0];navigator.clipboard?.writeText(p.innerText).catch(()=>{});btn.textContent=FR?'Copié':'Copied';setTimeout(()=>btn.textContent=FR?'Copier':'Copy',1400)}});
+ const btn=b.querySelector('button');if(btn)btn.onclick=()=>{const p=pres.find(p=>p.style.display!='none')||pres[0];navigator.clipboard?.writeText(p.innerText).catch(()=>{});window.hgTrack?.('code_copied',{source:'docs_block',path:location.pathname});btn.textContent=FR?'Copié':'Copied';setTimeout(()=>btn.textContent=FR?'Copier':'Copy',1400)}});
 
-$$('.cp').forEach(b=>b.onclick=()=>{navigator.clipboard?.writeText(b.dataset.c).catch(()=>{});const s=b.lastChild.textContent;b.lastChild.textContent=FR?'Copié':'Copied';setTimeout(()=>b.lastChild.textContent=s,1300)});
+$$('.cp').forEach(b=>b.onclick=()=>{navigator.clipboard?.writeText(b.dataset.c).catch(()=>{});window.hgTrack?.('code_copied',{source:'copy_button',path:location.pathname});const s=b.lastChild.textContent;b.lastChild.textContent=FR?'Copié':'Copied';setTimeout(()=>b.lastChild.textContent=s,1300)});
 /* cas d'usage : bouton copier sur chaque prompt */
 $$('.use').forEach(u=>{const tag=u.querySelector('.tag'),f=document.createElement('div'),b=document.createElement('button'),L=FR?'Copier':'Copy';
  f.className='ufoot';b.type='button';b.className='copy';b.textContent=L;u.append(f);f.append(tag,b);
- b.onclick=()=>{navigator.clipboard?.writeText(u.querySelector('p').innerText).catch(()=>{});b.textContent=FR?'Copié':'Copied';setTimeout(()=>b.textContent=L,1300)}});
+ b.onclick=()=>{navigator.clipboard?.writeText(u.querySelector('p').innerText).catch(()=>{});window.hgTrack?.('prompt_copied',{prompt:u.querySelector('b').textContent});b.textContent=FR?'Copié':'Copied';setTimeout(()=>b.textContent=L,1300)}});
 requestAnimationFrame(()=>$$('.hero').forEach(h=>h.classList.add('on')));
 })();
 
@@ -261,7 +261,7 @@ requestAnimationFrame(()=>$$('.hero').forEach(h=>h.classList.add('on')));
  fetch(API+'/signup').then(r=>r.json()).then(j=>{if(!j.open)return;direct=true;mode();
   document.querySelectorAll('[data-wl]').forEach(a=>{if(a.dataset.plan&&a.dataset.plan!='free')return;const n=a.lastChild;if(n&&n.nodeType==3&&S.cta[n.textContent.trim()])n.textContent=S.cta[n.textContent.trim()]})}).catch(()=>{});
  const open=plan=>{f.reset();d.classList.remove('ok');h.innerHTML=H0;sub.textContent=S0;msg.textContent='';msg.className='msg';
-  const r=f.querySelector(`input[name=plan][value="${plan}"]`);if(r)r.checked=true;mode();d.showModal?d.showModal():d.setAttribute('open','');f.email.focus()};
+  const r=f.querySelector(`input[name=plan][value="${plan}"]`);if(r)r.checked=true;mode();window.hgTrack?.('signup_modal_opened',{plan:f.plan.value,direct_signup:direct,path:location.pathname});d.showModal?d.showModal():d.setAttribute('open','');f.email.focus()};
  document.addEventListener('click',e=>{const a=e.target.closest('[data-wl]');if(!a)return;e.preventDefault();open(a.dataset.plan)});
  d.querySelector('.x').onclick=d.querySelector('.done .b2').onclick=()=>d.close();
  d.addEventListener('click',e=>{if(e.target===d)d.close()});
@@ -276,8 +276,8 @@ requestAnimationFrame(()=>$$('.hero').forEach(h=>h.classList.add('on')));
    if(!sent){const r=await post('/waitlist');if(!r.ok)throw new Error(T.err)}
    h.innerHTML=sent?S.okh:T.okh;sub.textContent=sent?S.oks:T.oks;
    d.querySelector('.done p').textContent=sent?S.done(f.email.value):(full?S.full+' ':'')+T.done(f.email.value);
-   d.classList.add('ok');btn.disabled=false}
-  catch(err){msg.className='msg err';msg.textContent=err.message+T.retry;btn.disabled=false}}})();
+   d.classList.add('ok');btn.disabled=false;window.hgTrack?.('signup_submitted',{plan:data.plan,result:sent?'key_email_sent':full?'waitlist_full':'waitlist'});window.hgLog?.('info','signup request completed',{plan:data.plan,result:sent?'key_email_sent':full?'waitlist_full':'waitlist'})}
+  catch(err){window.hgLog?.('error','signup request failed',{path:location.pathname});msg.className='msg err';msg.textContent=err.message+T.retry;btn.disabled=false}}})();
 
 /* ---------- icônes en pointillisme 3D (publics) ---------- */
 (()=>{
@@ -429,10 +429,59 @@ document.querySelectorAll('canvas.match').forEach(cv=>{
   catch(e){m.className='msg err';m.textContent=T.net;b.disabled=false;return}
   if(r.status==429){m.className='msg err';m.textContent=T.busy;b.disabled=false;return}
   if(r.status==503){bad(T.closed,T.closedp);$('key-again').textContent=T.wl;return}
-  if(!r.ok||!j.key)return bad(T.bad,T.badp);
+  if(!r.ok||!j.key){window.hgLog?.('warn','key confirmation rejected',{status:r.status});return bad(T.bad,T.badp)}
   const cmd=`claude mcp add hangar -e HANGAR_API_KEY=${j.key} -- npx -y @gethangar/mcp`;
-  P.querySelector('h1').textContent=T.ok;$('key-lead').hidden=true;$('key-start').hidden=true;$('key-done').hidden=false;
+  window.hgTrack?.('key_created');window.hgLog?.('info','api key issued',{max_vms:j.max_vms});P.querySelector('h1').textContent=T.ok;$('key-lead').hidden=true;$('key-start').hidden=true;$('key-done').hidden=false;
   $('key-val').textContent=j.key;$('key-cmd').textContent=cmd;
   $('key-limits').textContent=T.limits.replace('{n}',j.max_vms).replace('{m}',Math.round(j.lifetime_s/60))+(j.internet?'':' '+T.nonet);
   copy($('key-copy'),()=>j.key);copy($('key-copy2'),()=>cmd);
   addEventListener('beforeunload',e=>{e.preventDefault();e.returnValue=''})}})();
+
+/* ---------- page /billing : passe une clé en Pro (Stripe Checkout) ou ouvre le portail d'abonnement ---------- */
+(()=>{const P=document.getElementById('billpage');if(!P)return;
+ const T=JSON.parse(P.dataset.t),API=window.HANGAR_API||'https://api.usehangar.ai',$=id=>document.getElementById(id);
+ const fr=document.documentElement.lang==='fr',m=$('bill-msg');
+ if(new URLSearchParams(location.search).get('done')){$('bill-done').hidden=false;history.replaceState(null,'',location.pathname)}
+ const say=(t,err)=>{m.className='msg'+(err?' err':'');m.textContent=t};
+ const go=async(path,body,btn)=>{const key=$('bill-key').value.trim();if(!key)return say(T.nokey,1);
+  btn.disabled=true;say(T.work);let r,j;
+  try{r=await fetch(API+path,{method:'POST',headers:{'content-type':'application/json',authorization:'Bearer '+key},body:JSON.stringify(body)});j=await r.json()}
+  catch(e){btn.disabled=false;return say(T.net,1)}
+  if(r.ok&&j.url&&/^https:\/\/(checkout|billing)\.stripe\.com\//.test(j.url)){window.hgTrack?.(path=='/billing/portal'?'billing_portal_opened':'billing_checkout_started',path=='/billing/portal'?{}:{packs:body.packs});return location.assign(j.url)}
+  if(r.ok&&j.updated){window.hgTrack?.('billing_packs_updated',{packs:body.packs});btn.disabled=false;return say(T.updated.replace('{n}',j.max_vms))}
+  window.hgLog?.('warn','billing request failed',{endpoint:path,status:r.status});btn.disabled=false;say(r.status==401?T.bad:T.err+(j&&j.error||r.status),1)};
+ $('bill-form').onsubmit=e=>{e.preventDefault();go('/billing/checkout',{packs:+$('bill-packs').value,lang:fr?'fr':'en'},$('bill-go'))};
+ $('bill-portal').onclick=()=>go('/billing/portal',{lang:fr?'fr':'en'},$('bill-portal'))})();
+
+/* ---------- mesure d'audience : PostHog (région États-Unis), active par défaut, refus possible ----------
+   Pas de bandeau. La mesure tourne sauf refus (lien de la page confidentialité, gardé dans localStorage hg_consent)
+   ou signal « Global Privacy Control ». */
+(()=>{const FR=document.documentElement.lang=='fr',KEY='hg_consent';
+ const sensitive=/^\/(fr\/)?(key|billing)\b/.test(location.pathname);      // pages où une clé d'API est affichée ou saisie
+ const local=/^(localhost|127\.|\[::1\])/.test(location.host)&&!/[?&]ph=1/.test(location.search);
+ const clean=v=>typeof v=='string'?v.replace(/#.*$/,''):v;                 // jamais de fragment d'URL (jeton de confirmation)
+ let choice=null;try{choice=localStorage.getItem(KEY)}catch(e){}
+ if(navigator.globalPrivacyControl&&choice!='yes')choice='no';             // signal « Global Privacy Control » = refus
+ const on=()=>choice!='no';
+ const start=()=>{if(local||window.posthog)return;
+  !function(t,e){var o,n,p,r;e.__SV||(window.posthog=e,e._i=[],e.init=function(i,s,a){function g(t,e){var o=e.split(".");2==o.length&&(t=t[o[0]],e=o[1]),t[e]=function(){t.push([e].concat(Array.prototype.slice.call(arguments,0)))}}(p=t.createElement("script")).type="text/javascript",p.crossOrigin="anonymous",p.async=!0,p.src=s.api_host.replace(".i.posthog.com","-assets.i.posthog.com")+"/static/array.js",(r=t.getElementsByTagName("script")[0]).parentNode.insertBefore(p,r);var u=e;for(void 0!==a?u=e[a]=[]:a="posthog",u.people=u.people||[],u.toString=function(t){var e="posthog";return"posthog"!==a&&(e+="."+a),t||(e+=" (stub)"),e},o="init capture register opt_out_capturing".split(" "),n=0;n<o.length;n++)g(u,o[n]);e._i.push([i,s,a])},e.__SV=1)}(document,window.posthog||[]);
+ posthog.init('phc_zZYLaV58xKpsJsMeWyqcs3Nw3eR9rLF95iHBGonzce6B',{api_host:'https://us.i.posthog.com',defaults:'2025-05-24',
+   persistence:'localStorage+cookie',person_profiles:'identified_only',disable_session_recording:true,disable_surveys:true,enable_heatmaps:false,
+   capture_performance:false,capture_exceptions:!sensitive,autocapture:!sensitive,
+   logs:{serviceName:'hangar-landing',environment:'production'},
+   before_send:e=>{if(!e||!e.properties)return e;for(const k of['$current_url','$referrer','$pathname','$prev_pageview_pathname'])if(k in e.properties)e.properties[k]=clean(e.properties[k]);
+    for(const g of['$set','$set_once'])if(e[g])for(const k in e[g])e[g][k]=clean(e[g][k]);return e}});
+  posthog.register({site:'hangar',lang:document.documentElement.lang})};
+ const forget=()=>{try{Object.keys(localStorage).filter(k=>/^(ph_|__ph_)/.test(k)).forEach(k=>localStorage.removeItem(k))}catch(e){}
+  document.cookie.split('; ').map(c=>c.split('=')[0]).filter(n=>/^ph_/.test(n)).forEach(n=>{for(const d of['',';domain=.'+location.hostname.replace(/^www\./,'')])document.cookie=n+'=;path=/;max-age=0'+d})};
+ const set=v=>{choice=v;try{localStorage.setItem(KEY,v)}catch(e){}
+  if(v=='yes')start();else{forget();if(window.posthog)location.reload()}};
+ const ask=()=>{if(document.querySelector('.consent'))return;const b=document.createElement('div');b.className='consent';b.setAttribute('role','dialog');b.setAttribute('aria-label',FR?'Mesure d’audience':'Audience measurement');
+  b.innerHTML=FR?'<p>Nous mesurons quelles pages sont utiles, avec PostHog. Pas de publicité, pas d’enregistrement de votre écran. Vous pouvez refuser.</p><div><button type="button" data-v="no">Refuser</button><button type="button" data-v="yes">Accepter</button></div>'
+   :'<p>We measure which pages are useful, with PostHog. No ads, no recording of your screen. You can refuse.</p><div><button type="button" data-v="no">Refuse</button><button type="button" data-v="yes">Accept</button></div>';
+  b.onclick=e=>{const v=e.target.dataset&&e.target.dataset.v;if(!v)return;b.remove();set(v)};document.body.append(b)};
+ if(on())start();else forget();                                            // en cas de refus, on efface aussi ce qui a pu être déposé avant
+ document.addEventListener('click',e=>{if(e.target.closest('[data-consent]')){e.preventDefault();ask()}});
+ window.hgTrack=(n,p)=>{try{if(on()&&window.posthog)posthog.capture(n,p)}catch(e){}}
+ // Logs PostHog : uniquement les lignes émises via hgLog (pas de captureConsoleLogs), même règle que hgTrack
+ window.hgLog=(lvl,msg,a)=>{try{if(on()&&window.posthog&&posthog.logger&&posthog.logger[lvl])posthog.logger[lvl](msg,a)}catch(e){}}})();

@@ -24,6 +24,13 @@ Un client ne voit que ses VM ; un client admin voit tout et n'a pas de quota par
   DELETE /vms/<id>            détruit la VM et efface son disque
   GET    /usage               heures-VM consommées (pour la facturation) ; tous les clients pour un admin
   GET    /admin/stats         clients admin seulement : état de l'hôte (RAM, CPU, disque), VM, clients
+  POST   /billing/checkout    {"packs":0} -> {"url"} page de paiement Stripe de l'abonnement Pro (+ packs de VM) ;
+                              déjà Pro : change le nombre de packs -> {"updated":true,"packs","max_vms"}
+  POST   /billing/portal      -> {"url"} portail Stripe : carte, factures, packs, résiliation
+  POST   /stripe/webhook      sans clé, signé par Stripe : met à jour le plan et le quota du client
+  GET    /v1/models           sans clé : modèles servis par la passerelle d'inférence (fournisseur européen), avec prix
+  POST   /v1/chat/completions compatible OpenAI (stream compris) ; relayé sans rien journaliser ni stocker du contenu,
+                              compte les tokens ; 402 quand le budget mensuel du client est épuisé
   GET    /dash                tableau de bord (page statique ; les données demandent une clé admin)
   GET    /health              sans clé : {"status":"ok"} (200) ou "degraded" (503), pour la page de statut ;
                               le détail des contrôles n'est donné qu'avec une clé admin
@@ -58,6 +65,7 @@ import calendar
 import ctypes
 import email.message
 import hashlib
+import hmac
 import http.client
 import ipaddress
 import json
@@ -76,6 +84,9 @@ import subprocess
 import sys
 import threading
 import time
+import urllib.error
+import urllib.parse
+import urllib.request
 import uuid
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
@@ -196,6 +207,12 @@ def db():
     con.execute("CREATE TABLE IF NOT EXISTS waitlist (email TEXT PRIMARY KEY, source TEXT, created REAL)")
     con.execute("CREATE TABLE IF NOT EXISTS signups (token_sha256 TEXT PRIMARY KEY, email TEXT NOT NULL, lang TEXT,"
                 " created REAL, used REAL, client TEXT)")
+    con.execute("CREATE TABLE IF NOT EXISTS billing (client TEXT PRIMARY KEY, customer TEXT, subscription TEXT,"
+                " status TEXT, packs INT NOT NULL DEFAULT 0, prev_max_vms INT, updated REAL)")
+    con.execute("CREATE TABLE IF NOT EXISTS inference_usage (client TEXT NOT NULL, month REAL NOT NULL,"
+                " model TEXT NOT NULL, requests INT NOT NULL DEFAULT 0, prompt_tokens INT NOT NULL DEFAULT 0,"
+                " completion_tokens INT NOT NULL DEFAULT 0, cost_usd REAL NOT NULL DEFAULT 0,"
+                " PRIMARY KEY (client, month, model))")
     have = {r[1] for r in con.execute("PRAGMA table_info(waitlist)")}
     for col in ("company TEXT", "plan TEXT", "usecase TEXT", "lang TEXT", "invited REAL", "client TEXT"):
         if col.split()[0] not in have:
@@ -1076,7 +1093,7 @@ def hours_this_month(client, now=None):
 
 def free_hours_left(client, now=None):
     """Heures restantes ce mois-ci pour un compte gratuit ; None si le client n'est pas limité."""
-    if not client.startswith(SIGNUP_PREFIX) or SIGNUP_HOURS_MONTH <= 0:
+    if not on_free_plan(client) or SIGNUP_HOURS_MONTH <= 0:
         return None
     return max(0.0, SIGNUP_HOURS_MONTH - hours_this_month(client, now))
 
@@ -1084,7 +1101,231 @@ def free_hours_left(client, now=None):
 def check_free_hours(client):
     if free_hours_left(client) == 0:
         raise ApiError(402, f"free plan used up: {SIGNUP_HOURS_MONTH:g} VM hours this month. "
-                            "It resets on the 1st (UTC); ask for Pro at https://usehangar.ai/pricing")
+                            f"It resets on the 1st (UTC), or upgrade to Pro at {SITE_URL}/billing")
+
+
+# ---------- Facturation (Stripe) ----------
+# Désactivée tant que STRIPE_SECRET_KEY et STRIPE_PRICE_PRO ne sont pas définis. L'API appelle Stripe directement
+# (HTTPS, bibliothèque standard) et Stripe la prévient par webhook ; on ne garde que les identifiants Stripe, le
+# statut de l'abonnement et le nombre de packs. Aucune donnée de carte ne passe par nous.
+STRIPE_SECRET_KEY = os.environ.get("STRIPE_SECRET_KEY", "")
+STRIPE_WEBHOOK_SECRET = os.environ.get("STRIPE_WEBHOOK_SECRET", "")
+STRIPE_PRICE_PRO = os.environ.get("STRIPE_PRICE_PRO", "")
+STRIPE_PRICE_PACK = os.environ.get("STRIPE_PRICE_PACK", "")
+STRIPE_PORTAL_CONFIG = os.environ.get("STRIPE_PORTAL_CONFIG", "")
+PRO_MAX_VMS = int(os.environ.get("PRO_MAX_VMS", 5))          # VM simultanées incluses dans Pro
+PACK_VMS = int(os.environ.get("PACK_VMS", 5))                # VM ajoutées par pack
+MAX_PACKS = 20
+PAID_STATUSES = ("active", "trialing", "past_due")           # past_due : Stripe relance encore le paiement
+WEBHOOK_TOLERANCE_S = 300
+
+
+def billing_enabled():
+    return bool(STRIPE_SECRET_KEY and STRIPE_PRICE_PRO)
+
+
+def _form(params, prefix=""):
+    """Encode un dictionnaire imbriqué à la manière de Stripe : a[b][0][c]=v."""
+    out = []
+    for k, v in params.items():
+        key = f"{prefix}[{k}]" if prefix else str(k)
+        if isinstance(v, dict):
+            out += _form(v, key)
+        elif isinstance(v, list):
+            for i, item in enumerate(v):
+                out += _form(item, f"{key}[{i}]") if isinstance(item, dict) else [(f"{key}[{i}]", str(item))]
+        elif isinstance(v, bool):
+            out.append((key, "true" if v else "false"))
+        elif v is not None:
+            out.append((key, str(v)))
+    return out
+
+
+def stripe_call(method, path, params=None):
+    """Appel à l'API Stripe ; renvoie le JSON décodé. Les erreurs deviennent un 502 sans détail sensible."""
+    data = urllib.parse.urlencode(_form(params or {})).encode() if method == "POST" else None
+    url = "https://api.stripe.com/v1" + path
+    if method != "POST" and params:
+        url += "?" + urllib.parse.urlencode(_form(params))
+    req = urllib.request.Request(url, data=data, method=method, headers={
+        "Authorization": f"Bearer {STRIPE_SECRET_KEY}", "Stripe-Version": "2024-06-20"})
+    try:
+        with urllib.request.urlopen(req, timeout=15) as r:
+            return json.loads(r.read())
+    except urllib.error.HTTPError as e:
+        try:
+            err = json.loads(e.read()).get("error", {})
+        except ValueError:
+            err = {}
+        print(f"Stripe {method} {path} : {e.code} {err.get('type', '')} {err.get('code', '')}")
+        raise ApiError(502, "payment provider error, try again later") from None
+    except (urllib.error.URLError, TimeoutError, OSError):
+        print(f"Stripe {method} {path} : injoignable")
+        raise ApiError(502, "payment provider unreachable, try again later") from None
+
+
+def billing_row(client):
+    con = db()
+    row = con.execute("SELECT customer, subscription, status, packs, prev_max_vms FROM billing WHERE client=?",
+                      (client,)).fetchone()
+    con.close()
+    if not row:
+        return None
+    return dict(zip(("customer", "subscription", "status", "packs", "prev_max_vms"), row))
+
+
+def is_pro(client):
+    b = billing_row(client)
+    return bool(b and b["status"] in PAID_STATUSES)
+
+
+def on_free_plan(client):
+    """Un compte venu de l'inscription libre reste limité tant qu'il n'a pas d'abonnement payé."""
+    return client.startswith(SIGNUP_PREFIX) and not is_pro(client)
+
+
+def plan_of(client):
+    if is_pro(client):
+        return "pro"
+    return "free" if client.startswith(SIGNUP_PREFIX) else "custom"
+
+
+def _billing_page(lang):
+    return f"{SITE_URL}{'/fr' if lang == 'fr' else ''}/billing"
+
+
+def create_checkout(client, packs=0, lang="en"):
+    if not billing_enabled():
+        raise ApiError(503, "payments are not open yet")
+    if isinstance(packs, bool) or not isinstance(packs, int) or not 0 <= packs <= MAX_PACKS:
+        raise ApiError(400, f"packs must be an integer between 0 and {MAX_PACKS}")
+    if packs and not STRIPE_PRICE_PACK:
+        raise ApiError(503, "VM packs are not on sale yet")
+    if is_pro(client):
+        return update_packs(client, packs)
+    b = billing_row(client) or {}
+    items = [{"price": STRIPE_PRICE_PRO, "quantity": 1}]
+    if packs:
+        items.append({"price": STRIPE_PRICE_PACK, "quantity": packs})
+    params = {"mode": "subscription", "line_items": items, "client_reference_id": client,
+              "metadata": {"client": client}, "subscription_data": {"metadata": {"client": client}},
+              "allow_promotion_codes": True, "billing_address_collection": "required",
+              "tax_id_collection": {"enabled": True},
+              "success_url": f"{_billing_page(lang)}?done=1", "cancel_url": _billing_page(lang),
+              "locale": "fr" if lang == "fr" else "en"}
+    if b.get("customer"):
+        params["customer"] = b["customer"]
+        params["customer_update"] = {"name": "auto", "address": "auto"}
+    else:
+        email = client_emails().get(client)
+        if email:
+            params["customer_email"] = email
+    s = stripe_call("POST", "/checkout/sessions", params)
+    return {"url": s["url"]}
+
+
+def update_packs(client, packs):
+    """Client déjà Pro : change le nombre de packs sur son abonnement ; la différence est facturée tout de suite."""
+    b = billing_row(client)
+    sub = stripe_call("GET", f"/subscriptions/{b['subscription']}")
+    item = next((it for it in sub["items"]["data"] if it["price"]["id"] == STRIPE_PRICE_PACK), None)
+    pr = {"proration_behavior": "always_invoice"}
+    if packs == (int(item["quantity"]) if item else 0):
+        pass
+    elif packs == 0:
+        stripe_call("DELETE", f"/subscription_items/{item['id']}", pr)
+    elif item:
+        stripe_call("POST", f"/subscription_items/{item['id']}", {"quantity": packs, **pr})
+    else:
+        stripe_call("POST", "/subscription_items", {"subscription": sub["id"], "price": STRIPE_PRICE_PACK,
+                                                     "quantity": packs, **pr})
+    done = apply_subscription(stripe_call("GET", f"/subscriptions/{sub['id']}")) or {}
+    return {"updated": True, "packs": done.get("packs", packs), "max_vms": done.get("max_vms")}
+
+
+def create_portal(client, lang="en"):
+    if not billing_enabled():
+        raise ApiError(503, "payments are not open yet")
+    b = billing_row(client)
+    if not b or not b["customer"]:
+        raise ApiError(404, "no subscription yet: subscribe to Pro first")
+    params = {"customer": b["customer"], "return_url": _billing_page(lang), "locale": "fr" if lang == "fr" else "en"}
+    if STRIPE_PORTAL_CONFIG:
+        params["configuration"] = STRIPE_PORTAL_CONFIG
+    return {"url": stripe_call("POST", "/billing_portal/sessions", params)["url"]}
+
+
+def verify_stripe_signature(payload, header, now=None):
+    """Vérifie l'en-tête Stripe-Signature (HMAC-SHA256 de « t.corps ») ; lève ApiError(400) sinon."""
+    if not STRIPE_WEBHOOK_SECRET:
+        raise ApiError(503, "webhook not configured")
+    now = time.time() if now is None else now
+    parts = [p.split("=", 1) for p in (header or "").split(",") if "=" in p]
+    ts = next((v for k, v in parts if k.strip() == "t"), None)
+    sigs = [v for k, v in parts if k.strip() == "v1"]
+    try:
+        ts_i = int(ts)
+    except (TypeError, ValueError):
+        raise ApiError(400, "bad signature") from None
+    if abs(now - ts_i) > WEBHOOK_TOLERANCE_S:
+        raise ApiError(400, "bad signature")
+    expected = hmac.new(STRIPE_WEBHOOK_SECRET.encode(), f"{ts}.".encode() + payload, hashlib.sha256).hexdigest()
+    if not any(hmac.compare_digest(expected, s) for s in sigs):
+        raise ApiError(400, "bad signature")
+
+
+def apply_subscription(sub):
+    """Met le client en phase avec un objet abonnement Stripe : statut, packs, quota de VM simultanées."""
+    client = (sub.get("metadata") or {}).get("client")
+    if not client:
+        return None
+    items = (sub.get("items") or {}).get("data") or []
+    has_pro = any((it.get("price") or {}).get("id") == STRIPE_PRICE_PRO for it in items)
+    packs = sum(int(it.get("quantity") or 0) for it in items
+                if STRIPE_PRICE_PACK and (it.get("price") or {}).get("id") == STRIPE_PRICE_PACK)
+    status = sub.get("status") or ""
+    if not has_pro and status in PAID_STATUSES:
+        status = "no_pro_item"
+    con = db()
+    try:
+        with con:
+            cl = con.execute("SELECT max_vms FROM clients WHERE name=?", (client,)).fetchone()
+            if not cl:
+                return None
+            old = con.execute("SELECT subscription, status, prev_max_vms FROM billing WHERE client=?",
+                              (client,)).fetchone()
+            if old and old[0] and old[0] != sub.get("id") and old[1] in PAID_STATUSES and status not in PAID_STATUSES:
+                return None             # fin d'un ancien abonnement alors qu'un autre est actif : on l'ignore
+            was_paid = bool(old and old[1] in PAID_STATUSES)
+            prev = old[2] if old and old[2] is not None else cl[0]
+            paid = status in PAID_STATUSES
+            if paid:
+                max_vms = PRO_MAX_VMS + PACK_VMS * packs
+                if not was_paid:
+                    prev = cl[0]        # quota d'avant Pro, rendu à la résiliation
+            else:
+                max_vms = SIGNUP_MAX_VMS if client.startswith(SIGNUP_PREFIX) else prev
+            con.execute("INSERT INTO billing (client, customer, subscription, status, packs, prev_max_vms, updated) "
+                        "VALUES (?,?,?,?,?,?,?) ON CONFLICT(client) DO UPDATE SET customer=excluded.customer, "
+                        "subscription=excluded.subscription, status=excluded.status, packs=excluded.packs, "
+                        "prev_max_vms=excluded.prev_max_vms, updated=excluded.updated",
+                        (client, sub.get("customer"), sub.get("id"), status, packs, prev, clock()))
+            con.execute("UPDATE clients SET max_vms=? WHERE name=?", (max_vms, client))
+    finally:
+        con.close()
+    print(f"facturation : {client} -> {status}, {packs} pack(s), {max_vms} VM")
+    return {"client": client, "status": status, "packs": packs, "max_vms": max_vms}
+
+
+def handle_stripe_event(event):
+    t = event.get("type", "")
+    obj = (event.get("data") or {}).get("object") or {}
+    if t.startswith("customer.subscription."):
+        return apply_subscription(obj)
+    if t == "checkout.session.completed" and obj.get("mode") == "subscription" and obj.get("subscription"):
+        # L'abonnement porte déjà le client dans ses métadonnées ; on le relit pour avoir son état exact.
+        return apply_subscription(stripe_call("GET", f"/subscriptions/{obj['subscription']}"))
+    return None
 
 
 # ---------- Supervision (clients admin) ----------
@@ -1165,6 +1406,143 @@ def admin_stats():
     return {"time": time.time(), "uptime_s": int(time.time() - STARTED), "host": host_stats(),
             "limits": {"max_vms": MAX_VMS, "idle_s": IDLE_PAUSE_S, "lifetime_s": MAX_LIFETIME_S},
             "jailer": JAILER, "zdr": ZDR, "vms": sorted(vms, key=lambda v: v["created"]), "clients": clients}
+
+
+# ---------- Inférence (passerelle vers des modèles servis en Europe) ----------
+# Point d'accès compatible OpenAI (/v1/models, /v1/chat/completions) qui relaie vers un fournisseur européen
+# (OVHcloud AI Endpoints par défaut, servi depuis la France). Même règle que pour les VM : ni les prompts ni les
+# réponses ne sont journalisés ou stockés ; on ne garde que les compteurs de tokens par client, mois et modèle.
+INFERENCE_URL = os.environ.get("INFERENCE_URL", "https://oai.endpoints.kepler.ai.cloud.ovh.net/v1").rstrip("/")
+INFERENCE_KEY = os.environ.get("INFERENCE_KEY", "")
+INFERENCE_PROVIDER = os.environ.get("INFERENCE_PROVIDER", "OVHcloud AI Endpoints (France)")
+# Sans clé, le fournisseur sert en anonyme avec un débit très bas, partagé par tous nos clients : réservé aux essais.
+INFERENCE_ALLOW_ANON = os.environ.get("INFERENCE_ALLOW_ANON", "0").lower() in ("1", "true", "yes", "on")
+INFERENCE_MODELS = [m.strip() for m in os.environ.get("INFERENCE_MODELS", ",".join((
+    "Qwen3.5-397B-A17B", "Qwen3.8-27B", "qwen3.6-35b-a3b", "DeepSeek-V4.1-Flash-1017", "gpt-oss-120b",
+    "gpt-oss-20b", "Mistral-Small-3.2-24B-Instruct-2506", "Meta-Llama-3_3-70B-Instruct", "gemma-4-26b-a4b",
+    "nemotron3-nano-30b", "laguna-xs-2.1", "Qwen3.5-9B"))).split(",") if m.strip()]
+# Budget mensuel, au prix du fournisseur (USD), inclus pendant la bêta. Au-delà : 402 jusqu'au 1er du mois.
+INFERENCE_BUDGET_FREE_USD = float(os.environ.get("INFERENCE_BUDGET_FREE_USD", 1))
+INFERENCE_BUDGET_PRO_USD = float(os.environ.get("INFERENCE_BUDGET_PRO_USD", 10))
+INFERENCE_TIMEOUT_S = 300
+INFERENCE_MAX_BODY_BYTES = 8 << 20        # les agents envoient de longs contextes
+CATALOG_TTL_S = 3600
+_CATALOG = {"at": 0.0, "models": {}}
+_CATALOG_LOCK = threading.Lock()
+
+
+def inference_enabled():
+    return bool(INFERENCE_URL and (INFERENCE_KEY or INFERENCE_ALLOW_ANON))
+
+
+def _upstream_headers():
+    h = {"Content-Type": "application/json", "Accept": "application/json, text/event-stream"}
+    if INFERENCE_KEY:
+        h["Authorization"] = f"Bearer {INFERENCE_KEY}"
+    return h
+
+
+def fetch_catalog():
+    """Liste du fournisseur ({id: infos}) ; lève OSError ou ValueError si elle est indisponible."""
+    req = urllib.request.Request(INFERENCE_URL + "/models", headers=_upstream_headers())
+    with urllib.request.urlopen(req, timeout=15) as r:
+        data = json.loads(r.read()).get("data", [])
+    out = {}
+    for m in data:
+        p = m.get("pricing") or {}
+        out[m["id"]] = {"owned_by": m.get("owned_by", ""), "context_length": m.get("context_length") or None,
+                        "prompt_usd": float(p.get("prompt") or 0), "completion_usd": float(p.get("completion") or 0),
+                        "currency": p.get("currency_unit", "USD")}
+    return out
+
+
+def inference_catalog():
+    """Modèles proposés (liste blanche ∩ catalogue du fournisseur), avec leurs prix ; mis en cache une heure."""
+    with _CATALOG_LOCK:
+        if clock() - _CATALOG["at"] > CATALOG_TTL_S or not _CATALOG["models"]:
+            try:
+                live = fetch_catalog()
+                _CATALOG["models"] = {m: live[m] for m in INFERENCE_MODELS if m in live}
+                _CATALOG["at"] = clock()
+            except (OSError, ValueError, KeyError) as e:
+                print(f"inférence : catalogue indisponible ({type(e).__name__})")
+                if not _CATALOG["models"]:
+                    raise ApiError(502, "model catalogue unavailable, try again later") from None
+        return dict(_CATALOG["models"])
+
+
+def inference_budget(client):
+    if client["admin"]:
+        return None
+    return INFERENCE_BUDGET_FREE_USD if on_free_plan(client["name"]) else INFERENCE_BUDGET_PRO_USD
+
+
+def inference_spent(client_name, now=None):
+    now = clock() if now is None else now
+    con = db()
+    v = con.execute("SELECT SUM(cost_usd) FROM inference_usage WHERE client = ? AND month = ?",
+                    (client_name, month_start(now))).fetchone()[0]
+    con.close()
+    return v or 0.0
+
+
+def record_inference(client_name, model, usage_obj, prices):
+    """Ajoute les tokens d'une réponse aux compteurs du mois. Seuls des nombres sont écrits."""
+    if not isinstance(usage_obj, dict):
+        return
+    pt, ct = int(usage_obj.get("prompt_tokens") or 0), int(usage_obj.get("completion_tokens") or 0)
+    cost = pt * prices["prompt_usd"] + ct * prices["completion_usd"]
+    con = db()
+    con.execute("INSERT INTO inference_usage (client, month, model, requests, prompt_tokens, completion_tokens, cost_usd)"
+                " VALUES (?, ?, ?, 1, ?, ?, ?) ON CONFLICT (client, month, model) DO UPDATE SET"
+                " requests = requests + 1, prompt_tokens = prompt_tokens + excluded.prompt_tokens,"
+                " completion_tokens = completion_tokens + excluded.completion_tokens,"
+                " cost_usd = cost_usd + excluded.cost_usd",
+                (client_name, month_start(clock()), model, pt, ct, cost))
+    con.commit()
+    con.close()
+
+
+def inference_usage(client_name=None):
+    con = db()
+    rows = con.execute("SELECT client, model, SUM(requests), SUM(prompt_tokens), SUM(completion_tokens), SUM(cost_usd)"
+                       " FROM inference_usage WHERE month = ? AND (? IS NULL OR client = ?) GROUP BY client, model",
+                       (month_start(clock()), client_name, client_name)).fetchall()
+    con.close()
+    return [{"client": c, "model": m, "requests": r, "prompt_tokens": p, "completion_tokens": o,
+             "cost_usd": round(u or 0, 4)} for c, m, r, p, o, u in rows]
+
+
+def public_models():
+    cat = inference_catalog()
+    return {"object": "list", "provider": INFERENCE_PROVIDER, "data": [
+        {"id": m, "object": "model", "owned_by": i["owned_by"], "context_length": i["context_length"],
+         "pricing": {"currency": i["currency"], "prompt_per_million": round(i["prompt_usd"] * 1e6, 4),
+                     "completion_per_million": round(i["completion_usd"] * 1e6, 4)}}
+        for m, i in cat.items()]}
+
+
+def prepare_completion(client, body):
+    """Vérifie la requête et le budget ; renvoie (corps à transmettre, prix du modèle)."""
+    if not inference_enabled():
+        raise ApiError(503, "inference is not open yet")
+    model = body.get("model")
+    cat = inference_catalog()
+    if model not in cat:
+        raise ApiError(404, "unknown model, see GET /v1/models for the list")
+    if not isinstance(body.get("messages"), list) or not body["messages"]:
+        raise ApiError(400, "messages (non-empty list) is required")
+    stream = body.get("stream", False)
+    if not isinstance(stream, bool):
+        raise ApiError(400, "stream must be true or false")
+    budget = inference_budget(client)
+    if budget is not None and inference_spent(client["name"]) >= budget:
+        raise ApiError(402, f"inference budget used up for this month ({budget:g} USD at provider prices). "
+                            f"It resets on the 1st (UTC)" + (f", or upgrade to Pro at {SITE_URL}/billing"
+                                                             if on_free_plan(client["name"]) else ""))
+    if stream:
+        body["stream_options"] = {**(body.get("stream_options") or {}), "include_usage": True}
+    return body, cat[model]
 
 
 # ---------- HTTP ----------
@@ -1288,12 +1666,157 @@ class Handler(BaseHTTPRequestHandler):
             print(f"erreur 500 POST {path} : {type(e).__name__}")       # sans le message : il pourrait citer l'e-mail
             return self._send(500, {"error": "internal error"}, cors)
 
+    def _stripe_webhook(self):
+        """Événements Stripe : pas de clé API, mais une signature HMAC vérifiée sur le corps brut."""
+        try:
+            n = int(self.headers.get("Content-Length") or 0)
+            if not 0 <= n <= MAX_BODY_BYTES:
+                raise ApiError(413, "body too large")
+            payload = self.rfile.read(n)
+            verify_stripe_signature(payload, self.headers.get("Stripe-Signature"))
+            event = json.loads(payload)
+            handle_stripe_event(event)
+            return self._send(200, {"received": True})
+        except ApiError as e:
+            return self._send(e.status, {"error": str(e)})
+        except Exception as e:  # noqa: BLE001
+            print(f"erreur 500 POST /stripe/webhook : {type(e).__name__}")
+            return self._send(500, {"error": "internal error"})       # Stripe réessaiera
+
+    def _billing(self, method, path):
+        """Paiement et portail, appelés depuis la page /billing du site avec la clé API du client."""
+        origin = self.headers.get("Origin", "")
+        cors = [("Vary", "Origin"), ("Cache-Control", "no-store")]
+        if origin in WAITLIST_ORIGINS:
+            cors += [("Access-Control-Allow-Origin", origin), ("Access-Control-Allow-Methods", "POST, OPTIONS"),
+                     ("Access-Control-Allow-Headers", "Authorization, Content-Type"), ("Access-Control-Max-Age", "86400")]
+        if method == "OPTIONS":
+            return self._send(200, {}, cors)
+        if method != "POST":
+            return self._send(404, {"error": "unknown route"}, cors)
+        c = authenticate(self.headers.get("Authorization"))
+        if c is None:
+            return self._send(401, {"error": "unauthorized"}, cors)
+        try:
+            if c["admin"]:
+                raise ApiError(403, "admin keys are not billed")
+            b = self._body()
+            lang = "fr" if b.get("lang") == "fr" else "en"
+            if path == "/billing/checkout":
+                return self._send(200, create_checkout(c["name"], b.get("packs", 0), lang), cors)
+            return self._send(200, create_portal(c["name"], lang), cors)
+        except ApiError as e:
+            return self._send(e.status, {"error": str(e)}, cors)
+        except Exception as e:  # noqa: BLE001
+            print(f"erreur 500 POST {path} : {type(e).__name__}")
+            return self._send(500, {"error": "internal error"}, cors)
+
+    def _inference(self, method, path):
+        """Passerelle OpenAI : /v1/models est public, /v1/chat/completions demande une clé Hangar.
+        Rien du contenu n'est journalisé : seules des erreurs sans détail et des compteurs de tokens."""
+        cors = [("Access-Control-Allow-Origin", "*"), ("Access-Control-Allow-Headers", "Authorization, Content-Type"),
+                ("Access-Control-Allow-Methods", "GET, POST, OPTIONS"), ("Cache-Control", "no-store")]
+        if method == "OPTIONS":
+            return self._send(200, {}, cors)
+        try:
+            if path == "/v1/models" and method == "GET":
+                if not inference_enabled():
+                    raise ApiError(503, "inference is not open yet")
+                return self._send(200, public_models(), cors)
+            if path != "/v1/chat/completions" or method != "POST":
+                return self._send(404, {"error": "unknown route"}, cors)
+            c = authenticate(self.headers.get("Authorization"))
+            if c is None:
+                return self._send(401, {"error": "unauthorized"}, cors)
+            try:
+                n = int(self.headers.get("Content-Length") or 0)
+            except ValueError:
+                raise ApiError(400, "invalid Content-Length") from None
+            if not 0 < n <= INFERENCE_MAX_BODY_BYTES:
+                self.close_connection = True
+                raise ApiError(413 if n > 0 else 400, f"body must be 1 to {INFERENCE_MAX_BODY_BYTES} bytes")
+            try:
+                body = json.loads(self.rfile.read(n))
+            except ValueError:
+                raise ApiError(400, "invalid JSON body") from None
+            if not isinstance(body, dict):
+                raise ApiError(400, "the body must be a JSON object")
+            body, prices = prepare_completion(c, body)
+            req = urllib.request.Request(INFERENCE_URL + "/chat/completions", data=json.dumps(body).encode(),
+                                         method="POST", headers=_upstream_headers())
+            try:
+                up = urllib.request.urlopen(req, timeout=INFERENCE_TIMEOUT_S)
+            except urllib.error.HTTPError as e:
+                status = e.code if e.code in (400, 413, 422, 429) else 502
+                print(f"inférence : le fournisseur a répondu {e.code}")
+                detail = "rate limited by the model provider, retry shortly" if status == 429 else \
+                    "the model provider rejected the request" if status != 502 else "model provider error"
+                try:
+                    up_err = json.loads(e.read(65536)).get("error")
+                    if status != 502 and isinstance(up_err, dict) and isinstance(up_err.get("message"), str):
+                        detail = up_err["message"][:500]
+                except (ValueError, AttributeError, OSError):
+                    pass
+                raise ApiError(status, detail) from None
+            except (urllib.error.URLError, TimeoutError, OSError):
+                print("inférence : fournisseur injoignable")
+                raise ApiError(502, "model provider unreachable, try again later") from None
+            with up:
+                if not body.get("stream"):
+                    raw = up.read()
+                    try:
+                        record_inference(c["name"], body["model"], json.loads(raw).get("usage"), prices)
+                    except (ValueError, AttributeError):
+                        pass
+                    self.send_response(200)
+                    for k, v in [("Content-Type", "application/json"), ("Content-Length", str(len(raw)))] + cors:
+                        self.send_header(k, v)
+                    self.end_headers()
+                    self.wfile.write(raw)
+                    return
+                # Flux SSE relayé ligne à ligne ; le dernier bloc porte l'usage (stream_options.include_usage).
+                self.close_connection = True
+                self.send_response(200)
+                for k, v in [("Content-Type", "text/event-stream"), ("X-Accel-Buffering", "no"),
+                             ("Connection", "close")] + cors:
+                    self.send_header(k, v)
+                self.end_headers()
+                used = None
+                try:
+                    for line in up:
+                        if line.startswith(b"data: {") and b'"usage"' in line:
+                            try:
+                                u = json.loads(line[6:]).get("usage")
+                                used = u or used
+                            except ValueError:
+                                pass
+                        self.wfile.write(line)
+                        if line in (b"\n", b"\r\n"):
+                            self.wfile.flush()
+                    self.wfile.flush()
+                except (OSError, TimeoutError):
+                    pass                        # client parti ou fournisseur coupé : on compte ce qui a été servi
+                finally:
+                    record_inference(c["name"], body["model"], used, prices)
+                return
+        except ApiError as e:
+            return self._send(e.status, {"error": {"message": str(e), "code": e.status}}, cors)
+        except Exception as e:  # noqa: BLE001
+            print(f"erreur 500 {method} {path} : {type(e).__name__}")     # sans message : il pourrait citer le prompt
+            return self._send(500, {"error": {"message": "internal error", "code": 500}}, cors)
+
     def _route(self, method):
         path = self.path.split("?", 1)[0].rstrip("/")
         if path == "/waitlist":
             return self._waitlist(method)
         if path in ("/signup", "/signup/confirm"):
             return self._signup(method, path)
+        if path == "/stripe/webhook" and method == "POST":
+            return self._stripe_webhook()
+        if path in ("/billing/checkout", "/billing/portal"):
+            return self._billing(method, path)
+        if path.startswith("/v1/"):
+            return self._inference(method, path)
         if path == "/health" and method in ("GET", "OPTIONS"):     # public : lu par la page de statut du site
             h = health()
             who = authenticate(self.headers.get("Authorization"))
@@ -1309,9 +1832,13 @@ class Handler(BaseHTTPRequestHandler):
         try:
             c = self.client
             if method == "GET" and parts == ["me"]:
-                return self._send(200, {"client": c["name"], "admin": c["admin"],
+                bill = billing_row(c["name"]) or {}
+                return self._send(200, {"client": c["name"], "admin": c["admin"], "plan": plan_of(c["name"]),
+                                        "packs": bill.get("packs", 0) if is_pro(c["name"]) else 0,
                                         "max_vms": None if c["admin"] else c["max_vms"],
                                         "vms": client_vm_count(c["name"]),
+                                        "inference": {"spent_usd": round(inference_spent(c["name"]), 4),
+                                                      "budget_usd": inference_budget(c)},
                                         **({} if free_hours_left(c["name"]) is None else
                                            {"hours_month": SIGNUP_HOURS_MONTH,
                                             "hours_left": round(free_hours_left(c["name"]), 2)})})
@@ -1320,10 +1847,10 @@ class Handler(BaseHTTPRequestHandler):
                 internet = b.get("internet", False)
                 if not isinstance(internet, bool):     # "false" (texte) ouvrirait Internet par erreur
                     raise ApiError(400, "internet must be true or false")
-                if internet and not SIGNUP_INTERNET and c["name"].startswith(SIGNUP_PREFIX):
+                if internet and not SIGNUP_INTERNET and on_free_plan(c["name"]):
                     raise ApiError(403, "internet access is not included in the free plan")
                 check_free_hours(c["name"])
-                if c["name"].startswith(SIGNUP_PREFIX):
+                if on_free_plan(c["name"]):
                     mem, cpus = b.get("mem_mib", 1024), b.get("vcpus", DEFAULT_VCPUS)
                     if (isinstance(mem, int) and mem > SIGNUP_MAX_MEM_MIB) or (
                             isinstance(cpus, (int, float)) and not isinstance(cpus, bool) and cpus > SIGNUP_MAX_VCPUS):
@@ -1374,7 +1901,7 @@ class Handler(BaseHTTPRequestHandler):
                     enabled = self._body().get("enabled")
                     if not isinstance(enabled, bool):
                         raise ApiError(400, "enabled must be true or false")
-                    if enabled and not SIGNUP_INTERNET and c["name"].startswith(SIGNUP_PREFIX):
+                    if enabled and not SIGNUP_INTERNET and on_free_plan(c["name"]):
                         raise ApiError(403, "internet access is not included in the free plan")
                     return self._send(200, set_internet(vm_id, enabled))
                 if method == "POST" and parts[2:] == ["pause"]:
@@ -1406,6 +1933,60 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_OPTIONS(self):
         self._route("OPTIONS")
+
+
+def billing_setup():
+    """Configure Stripe une fois la clé secrète dans /etc/hangar/api.env : retrouve les prix des deux produits,
+    crée le webhook et la configuration du portail, et écrit les identifiants dans le fichier d'environnement.
+    N'affiche aucun secret."""
+    global STRIPE_SECRET_KEY, STRIPE_WEBHOOK_SECRET, STRIPE_PORTAL_CONFIG
+    env = "/etc/hangar/api.env"
+    conf = {}
+    if os.path.exists(env):           # lu ici : le fichier ne se « source » pas (MAIL_FROM contient des espaces)
+        with open(env) as f:
+            conf = dict(l.split("=", 1) for l in f.read().splitlines() if "=" in l and not l.startswith("#"))
+    STRIPE_SECRET_KEY = STRIPE_SECRET_KEY or conf.get("STRIPE_SECRET_KEY", "").strip()
+    STRIPE_WEBHOOK_SECRET = STRIPE_WEBHOOK_SECRET or conf.get("STRIPE_WEBHOOK_SECRET", "").strip()
+    STRIPE_PORTAL_CONFIG = STRIPE_PORTAL_CONFIG or conf.get("STRIPE_PORTAL_CONFIG", "").strip()
+    if not STRIPE_SECRET_KEY:
+        sys.exit("STRIPE_SECRET_KEY manquant (dans l'environnement ou /etc/hangar/api.env)")
+    prices = stripe_call("GET", "/prices", {"active": True, "type": "recurring", "limit": 100,
+                                             "expand": ["data.product"]})["data"]
+    def find(name):
+        m = [p for p in prices if (p.get("product") or {}).get("name") == name and p.get("currency") == "eur"]
+        if len(m) != 1:
+            sys.exit(f"produit « {name} » : {len(m)} prix mensuel en EUR trouvé(s), il en faut exactement un")
+        return m[0]
+    pro, pack = find("Hangar Pro"), find("Hangar +5 VMs")
+    out = {"STRIPE_PRICE_PRO": pro["id"], "STRIPE_PRICE_PACK": pack["id"]}
+    url = os.environ.get("PUBLIC_API_URL", "https://api.usehangar.ai") + "/stripe/webhook"
+    hooks = stripe_call("GET", "/webhook_endpoints", {"limit": 100})["data"]
+    if not STRIPE_WEBHOOK_SECRET or not any(h["url"] == url for h in hooks):
+        for h in hooks:
+            if h["url"] == url:          # secret perdu : on recrée le point d'entrée pour en obtenir un nouveau
+                stripe_call("DELETE", f"/webhook_endpoints/{h['id']}")
+        h = stripe_call("POST", "/webhook_endpoints", {"url": url, "api_version": "2024-06-20",
+                        "description": "Hangar API: plan and VM quota", "enabled_events": [
+                            "checkout.session.completed", "customer.subscription.created",
+                            "customer.subscription.updated", "customer.subscription.deleted"]})
+        out["STRIPE_WEBHOOK_SECRET"] = h["secret"]
+    if not STRIPE_PORTAL_CONFIG:
+        cfg = stripe_call("POST", "/billing_portal/configurations", {
+            "business_profile": {"headline": "Hangar: manage your subscription",
+                                 "privacy_policy_url": f"{SITE_URL}/privacy", "terms_of_service_url": f"{SITE_URL}/terms"},
+            "default_return_url": f"{SITE_URL}/billing",
+            "features": {"customer_update": {"enabled": True, "allowed_updates": ["email", "address", "tax_id"]},
+                         "invoice_history": {"enabled": True}, "payment_method_update": {"enabled": True},
+                         "subscription_cancel": {"enabled": True, "mode": "at_period_end"}}})
+        out["STRIPE_PORTAL_CONFIG"] = cfg["id"]
+    with open(env) as f:
+        lines = [l for l in f.read().splitlines() if l.split("=", 1)[0] not in out]
+    with open(env + ".tmp", "w") as f:
+        f.write("\n".join(lines + [f"{k}={v}" for k, v in out.items()]) + "\n")
+    os.chmod(env + ".tmp", 0o600)
+    os.replace(env + ".tmp", env)
+    print("Stripe configuré :", ", ".join(k for k in out), "écrits dans", env)
+    print(f"Prix Pro {pro['id']}, pack {pack['id']}. Redémarrer hangar-api (sans VM en cours) pour les prendre en compte.")
 
 
 def client_cli(argv):
@@ -1551,6 +2132,8 @@ def main(argv):
         return client_cli(argv[1:])
     if os.geteuid() != 0:
         raise SystemExit("À lancer en root (tap, nftables)")
+    if argv == ["billing", "setup"]:
+        return billing_setup()
     os.makedirs(VMS_DIR, exist_ok=True)
     if argv[:1] == ["waitlist"]:    # inscrits à la liste d'attente ; « waitlist invite <email> [quota] » crée la clé
         os.makedirs(os.path.dirname(DB_PATH), exist_ok=True)
