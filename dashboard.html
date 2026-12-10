@@ -158,7 +158,7 @@
       <tbody id="vmRows"></tbody></table></div><div class="empty" id="vmEmpty" hidden>Aucune VM en cours.</div></section>
 
     <section class="card"><h2>Clients</h2><div class="scroll"><table>
-      <thead><tr><th>Client</th><th>Type</th><th>VM en cours / quota</th><th class="num">Sessions terminées</th>
+      <thead><tr><th>Client</th><th>E-mail</th><th>Créé le</th><th>Type</th><th>VM en cours / quota</th><th class="num">Sessions terminées</th>
         <th class="num">Heures-VM</th><th class="num">Go-heures</th></tr></thead>
       <tbody id="clientRows"></tbody></table></div></section>
   </div>
@@ -267,6 +267,8 @@ function render(d) {
 
   $("clientRows").replaceChildren(...d.clients.map(c => el("tr", {},
     el("td", { textContent: c.name }),
+    el("td", { textContent: c.email || "—" }),
+    el("td", { textContent: c.created ? new Date(c.created * 1000).toLocaleString("fr-FR", { dateStyle: "short", timeStyle: "short" }) : "—" }),
     el("td", { textContent: c.revoked ? "Révoqué" : c.admin ? "Admin" : "Client" }),
     el("td", { textContent: c.vms + " / " + (c.max_vms == null ? "sans quota" : c.max_vms) }),
     el("td", { className: "num", textContent: nf(c.sessions) }),

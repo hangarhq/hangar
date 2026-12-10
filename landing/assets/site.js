@@ -221,6 +221,10 @@ $$('.blk').forEach(b=>{const tabs=[...b.querySelectorAll('.bar span')],pres=[...
  const btn=b.querySelector('button');if(btn)btn.onclick=()=>{const p=pres.find(p=>p.style.display!='none')||pres[0];navigator.clipboard?.writeText(p.innerText).catch(()=>{});btn.textContent=FR?'Copié':'Copied';setTimeout(()=>btn.textContent=FR?'Copier':'Copy',1400)}});
 
 $$('.cp').forEach(b=>b.onclick=()=>{navigator.clipboard?.writeText(b.dataset.c).catch(()=>{});const s=b.lastChild.textContent;b.lastChild.textContent=FR?'Copié':'Copied';setTimeout(()=>b.lastChild.textContent=s,1300)});
+/* cas d'usage : bouton copier sur chaque prompt */
+$$('.use').forEach(u=>{const tag=u.querySelector('.tag'),f=document.createElement('div'),b=document.createElement('button'),L=FR?'Copier':'Copy';
+ f.className='ufoot';b.type='button';b.className='copy';b.textContent=L;u.append(f);f.append(tag,b);
+ b.onclick=()=>{navigator.clipboard?.writeText(u.querySelector('p').innerText).catch(()=>{});b.textContent=FR?'Copié':'Copied';setTimeout(()=>b.textContent=L,1300)}});
 requestAnimationFrame(()=>$$('.hero').forEach(h=>h.classList.add('on')));
 })();
 

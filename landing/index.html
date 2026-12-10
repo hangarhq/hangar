@@ -69,7 +69,7 @@
 
 <section class="sec tight" id="use-cases">
  <div class="kick">Use cases</div>
- <h2 class="h2">What to ask your agent. <em>Six prompts to copy.</em></h2>
+ <h2 class="h2">What to ask your agent. <em>Nine prompts to copy.</em></h2>
  <p class="lead2" style="max-width:820px;margin-top:22px">Once the MCP server is connected, you do not call Hangar yourself: you tell your agent what you want, and it creates the VM, works in it and destroys it.</p>
  <div class="uses">
   <div class="use"><b>Check a script before you run it</b><p>Run this install script in a Hangar VM, without internet. Tell me which files it creates or changes and what it tries to download.</p><span class="tag">Free plan</span></div>
@@ -78,6 +78,9 @@
   <div class="use"><b>Test a repository on a clean machine</b><p>Create a Hangar VM with internet access, clone our repository, follow the README to install it and run the tests. Tell me where a new developer would get stuck.</p><span class="tag pro">Needs internet · Pro</span></div>
   <div class="use"><b>Try a risky upgrade first</b><p>In a Hangar VM with internet, upgrade this project to the latest major version of its framework, run the tests and list what breaks.</p><span class="tag pro">Needs internet · Pro</span></div>
   <div class="use"><b>Bring up a whole stack</b><p>In a Hangar VM with 2 GB and internet, start our docker-compose file, wait for the API and call /health. Show me the logs if it fails.</p><span class="tag pro">Needs internet · Pro</span></div>
+  <div class="use"><b>Try a Hugging Face model</b><p>In a Hangar VM with 4 GB, 2 vCPUs and internet, install transformers and run distilbert/distilbert-base-uncased-finetuned-sst-2-english on the customer reviews I pasted. Give me the label and score for each.</p><span class="tag pro">Needs internet · Pro</span></div>
+  <div class="use"><b>Run a small open model yourself</b><p>In a Hangar VM with 4 GB, 2 vCPUs and internet, load HuggingFaceTB/SmolLM2-360M-Instruct with transformers on CPU and have it answer these five questions. Tell me how long each answer took.</p><span class="tag pro">Needs internet · Pro</span></div>
+  <div class="use"><b>Look inside a dataset before using it</b><p>In a Hangar VM with 4 GB and internet, load the stanfordnlp/imdb dataset from Hugging Face. Tell me its columns, the number of rows, the label balance and the average text length.</p><span class="tag pro">Needs internet · Pro</span></div>
  </div>
  <div class="ctas" style="margin-top:44px"><a class="b2" href="/docs">Set it up in two minutes</a></div>
 </section>

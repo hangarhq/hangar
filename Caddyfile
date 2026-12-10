@@ -5,12 +5,6 @@ api.usehangar.ai {
 	request_body {
 		max_size 1MB
 	}
-	# Archive du paquet MCP, pour l'installer sans passer par npm :
-	#   npx -y --package https://api.usehangar.ai/hangar-mcp.tgz hangar-mcp
-	handle /hangar-mcp.tgz {
-		root * /var/www/hangar
-		file_server
-	}
 	handle {
 		reverse_proxy 127.0.0.1:8080
 	}

@@ -1139,16 +1139,27 @@ def host_stats():
             "disk_used_gb": round(disk.used / 2**30, 1) if disk else None}
 
 
+def client_emails():
+    """E-mail de chaque client venu de l'inscription libre ou de la liste d'attente (pour le tableau de bord admin)."""
+    con = db()
+    rows = con.execute("SELECT client, email FROM waitlist WHERE client IS NOT NULL "
+                       "UNION ALL SELECT client, email FROM signups WHERE client IS NOT NULL").fetchall()
+    con.close()
+    return dict(rows)
+
+
 def admin_stats():
     """Vue d'ensemble pour le tableau de bord. Aucune donnée de VM : seulement tailles, états et compteurs."""
     vms = []
     for vm in list(VMS.values()):
         vms.append({**public(vm), **_vm_resources(vm), "jailed": vm["jailed"], "zdr": vm["zdr"]})
     billed = {u["client"]: u for u in usage()}
+    emails = client_emails()
     clients = []
     for c in list_clients():
         u = billed.get(c["name"], {})
-        clients.append({"name": c["name"], "admin": c["admin"], "revoked": bool(c["revoked"]),
+        clients.append({"name": c["name"], "email": emails.get(c["name"]), "created": c["created"],
+                        "admin": c["admin"], "revoked": bool(c["revoked"]),
                         "max_vms": None if c["admin"] else c["max_vms"], "vms": client_vm_count(c["name"]),
                         "sessions": u.get("vms", 0), "vm_hours": u.get("vm_hours", 0), "gb_hours": u.get("gb_hours", 0)})
     return {"time": time.time(), "uptime_s": int(time.time() - STARTED), "host": host_stats(),

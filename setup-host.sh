@@ -132,5 +132,15 @@ systemctl daemon-reload
 systemctl enable hangar-api.service >/dev/null
 echo "Service hangar-api installé (réglages : /etc/hangar/api.env). Démarrage : sudo systemctl start hangar-api"
 
+echo "== 8. SSH de l'hôte : clé uniquement, jamais en root"
+# Le fichier 10- passe avant 50-cloud-init.conf, qui autorise les mots de passe sur les images cloud.
+if [ -s "${SUDO_USER:+/home/$SUDO_USER}/.ssh/authorized_keys" ]; then
+  printf "%s\n" "# Hangar : connexion uniquement par clé, jamais en root." "PasswordAuthentication no" \
+    "KbdInteractiveAuthentication no" "PermitRootLogin no" > /etc/ssh/sshd_config.d/10-hangar.conf
+  sshd -t && systemctl reload ssh
+else
+  echo "Aucune clé SSH autorisée pour ${SUDO_USER:-cet utilisateur} : mots de passe laissés actifs pour ne pas bloquer l'accès."
+fi
+
 echo
 echo "Hôte prêt. Étape suivante : sudo ./build-images.sh"

@@ -417,3 +417,22 @@ a{color:inherit;text-decoration:none}
 .use .tag{align-self:flex-start;margin-top:20px;font-family:Geist,sans-serif;font-size:12px;padding:5px 10px;border-radius:99px;border:1px solid #2a2a2a;color:var(--mut)}
 .use .tag.pro{border-color:rgba(47,85,255,.5);color:#9DB0FF}
 @media(max-width:980px){.uses{grid-template-columns:1fr}}
+
+/* bannière de la documentation */
+.docban{position:relative;overflow:hidden;border-radius:22px;min-height:260px;margin-bottom:56px;display:flex;align-items:flex-end;border:1px solid #161616}
+.docban .in{position:relative;padding:34px 36px}
+.docban .kick{display:block;margin-bottom:12px;color:#E9E5DC}
+.docs article .docban p{font-size:38px;line-height:1.1;letter-spacing:-.02em;color:var(--ink);max-width:640px;margin:0}
+.docban .ctas{margin-top:24px}
+@media(max-width:860px){.docban{min-height:220px}.docs article .docban p{font-size:28px}.docban .in{padding:24px}}
+/* étiquettes des cas d'usage : métal sombre anodisé */
+.use .tag,.use .tag.pro{position:relative;border:0;color:#D9D6CE;font-weight:500;font-size:12px;padding:6px 12px;border-radius:99px;
+ background:
+  repeating-linear-gradient(90deg,rgba(255,255,255,.035) 0 1px,transparent 1px 3px),
+  linear-gradient(180deg,#34363a 0%,#1c1d20 50%,#101113 100%);
+ box-shadow:inset 0 1px 0 rgba(255,255,255,.22),inset 0 -1px 0 rgba(0,0,0,.6),0 0 0 1px #000,0 0 0 2px #2b2c30}
+.use .tag.pro{padding-left:24px;color:#C9D3FF}
+.use .tag.pro::before{content:"";position:absolute;left:11px;top:50%;width:6px;height:6px;margin-top:-3px;border-radius:50%;background:var(--blue);box-shadow:0 0 8px rgba(47,85,255,.9)}
+
+.use .ufoot{display:flex;align-items:center;justify-content:space-between;margin-top:20px}.use .ufoot .tag{margin-top:0;align-self:auto}
+.use .copy{font-family:Geist,sans-serif;font-size:13px;background:none;border:0;color:#77746e;cursor:pointer;padding:6px 0 6px 12px}.use .copy:hover{color:var(--ink)}
