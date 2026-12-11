@@ -6,7 +6,7 @@ Disposable Linux microVMs for coding agents, with zero data retention.
 
 Hangar gives an AI agent (Claude Code, Cursor, anything that speaks MCP) its own machine to run code in. Each sandbox is a [Firecracker](https://firecracker-microvm.github.io/) microVM with its own kernel. When the VM is destroyed, nothing of what ran in it can be recovered, by us or by anyone holding the disks.
 
-This repository is the whole thing: the control plane (one Python file, standard library only), the host setup scripts, the MCP server published as [`@gethangar/mcp`](https://www.npmjs.com/package/@gethangar/mcp), the tests, and the website. A hosted version runs in France at [usehangar.ai](https://usehangar.ai), in open beta.
+This repository is the whole thing: the control plane (one Python file, standard library only), the host setup scripts, the MCP server published as [`@gethangar/mcp`](https://www.npmjs.com/package/@gethangar/mcp), and the tests. A hosted version runs in France at [usehangar.ai](https://usehangar.ai), in open beta.
 
 ![Hangar in a terminal: guided setup, then Claude Code running a test suite in a microVM](demo/hangar-demo.gif)
 
@@ -104,7 +104,6 @@ Settings live in `/etc/hangar/api.env`. Restarting the service destroys every ru
 | `dashboard.html` | Operations dashboard served at `/dash`. Data requires an admin key. |
 | `bench.sh`, `bench_density.py` | Benchmarks. |
 | `tests/` | pytest suite on a simulated host: no root, no KVM. |
-| `landing/` | The website. |
 
 ### Self-service signup
 

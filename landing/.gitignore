@@ -1,5 +1,0 @@
-node_modules/
-.vercel/
-waitlist.jsonl
-.env*
-.env*.local
