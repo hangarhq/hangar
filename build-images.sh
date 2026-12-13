@@ -14,6 +14,8 @@ ROOTFS_SIZE="${ROOTFS_SIZE:-8G}"
 GUEST_DNS="${GUEST_DNS:-$( (resolvectl status 2>/dev/null || true) | awk '/Current DNS Server/ && !d {print $4; d=1}')}"
 GUEST_DNS="${GUEST_DNS:-9.9.9.9}"
 IMG="$WORKDIR/images"
+# Node.js LTS, depuis l'archive officielle de nodejs.org (vérifiée par SHASUMS256.txt).
+NODE_VERSION="${NODE_VERSION:-24.14.1}"
 
 [ "$(id -u)" -eq 0 ] || { echo "À lancer en root (sudo)"; exit 1; }
 mkdir -p "$IMG"
@@ -43,8 +45,19 @@ echo "== 2. Rootfs Ubuntu ${SUITE} (debootstrap depuis ${MIRROR})"
 ROOT="$(mktemp -d)"
 trap 'rm -rf "$ROOT"' EXIT
 debootstrap --variant=minbase --components=main,universe \
-  --include=systemd-sysv,openssh-server,iproute2,ca-certificates,python3,python3-pip,python3-venv,curl,git,less,iptables,docker.io,docker-compose-v2,docker-buildx \
+  --include=systemd-sysv,openssh-server,iproute2,ca-certificates,python3,python3-pip,python3-venv,curl,git,less,iptables,docker.io,docker-compose-v2,docker-buildx,build-essential,unzip,python3-setuptools \
   "$SUITE" "$ROOT" "$MIRROR"
+
+# Node.js dans /opt/node, liens dans /usr/local/bin.
+case "$(uname -m)" in x86_64) NODE_ARCH=linux-x64 ;; aarch64) NODE_ARCH=linux-arm64 ;; *) echo "Architecture non gérée"; exit 1 ;; esac
+NODE_TGZ="node-v${NODE_VERSION}-${NODE_ARCH}.tar.xz"
+curl -fsSL -o "$ROOT/tmp/$NODE_TGZ" "https://nodejs.org/dist/v${NODE_VERSION}/${NODE_TGZ}"
+curl -fsSL "https://nodejs.org/dist/v${NODE_VERSION}/SHASUMS256.txt" | grep " ${NODE_TGZ}\$" | (cd "$ROOT/tmp" && sha256sum -c -)
+mkdir -p "$ROOT/opt/node"
+tar -xJf "$ROOT/tmp/$NODE_TGZ" -C "$ROOT/opt/node" --strip-components=1 --no-same-owner
+rm -f "$ROOT/tmp/$NODE_TGZ"
+for b in node npm npx corepack; do ln -sf "/opt/node/bin/$b" "$ROOT/usr/local/bin/$b"; done
+chroot "$ROOT" apt-get clean
 
 # apt dans la VM : mêmes dépôts que la construction, plus les mises à jour de sécurité.
 cat > "$ROOT/etc/apt/sources.list" <<EOF

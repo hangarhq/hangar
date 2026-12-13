@@ -14,12 +14,13 @@ Version française : [README.fr.md](README.fr.md). Code comments are in French.
 
 ## What a sandbox is
 
-- Ubuntu 24.04, root, Python 3 with pip and venv, git, curl, Docker with Compose and Buildx, 8 GB disk.
+- Ubuntu 24.04, root, Python 3 with pip and venv, git, curl, build-essential (gcc, make), Node.js 24 LTS with npm, Docker with Compose and Buildx, 8 GB disk.
 - 128 MiB to 8 GiB of memory, 0.5 to 4 vCPUs.
 - Ready about 3 seconds after the API call.
-- No network at all by default. Outbound internet is opt-in, at creation or later on a running VM. Nothing can connect in, VMs cannot reach each other or the host, and outbound port 25 is closed.
+- No network at all by default. Outbound internet is opt-in, at creation or later on a running VM. Nothing can connect in unless you open a preview URL to a port, VMs cannot reach each other or the host, and outbound port 25 is closed.
 - Commands run in a bounded cgroup, so a fork bomb cannot lock you out of your own VM. A VM that stops answering is reported as such.
-- Hibernated to disk after 10 minutes without a command, woken by the next one. Destroyed 30 minutes after creation.
+- Hibernated to disk after 10 minutes without a command, woken by the next one. Destroyed 30 minutes after creation unless given another timeout (`POST /vms/<id>/timeout`, up to 24 hours on paid plans).
+- Preview URLs: `POST /vms/<id>/ports {"port": 5173}` returns `https://5173-<token>.vm.usehangar.ai`, a public HTTPS URL to that port of the VM (paid plans).
 
 ## Zero data retention
 
@@ -142,7 +143,7 @@ python3 -m venv .venv && .venv/bin/pip install pytest
 - The base disk is copied in full at each creation (about 0.8 s). Copy-on-write snapshots are next.
 - No global disk quota.
 - The guest kernel is the reference build published by the Firecracker project, not one we compile.
-- No public URLs, no inbound SSH, no GPU, no nested virtualization.
+- No inbound SSH, no GPU, no nested virtualization.
 - TLS certificates come from Let's Encrypt and the website is hosted on Vercel, both US services. The sandboxes and the API run on a server in France.
 
 ## License

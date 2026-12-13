@@ -76,7 +76,7 @@ Conservé : les métadonnées de facturation (client, identifiant de VM, RAM, vC
 
 ## Contenu d'une VM
 
-Ubuntu 24.04 minimal, root, disque de 8 Go (fichier creux), Python 3 avec pip et venv, git, curl, et Docker (moteur, Compose, Buildx). Docker démarre à la première commande `docker` : une VM qui ne s'en sert pas ne paie ni temps de démarrage ni mémoire. Vérifié sur le serveur : `docker run`, `docker build`, port publié, `docker compose` à deux services, et un conteneur qui continue de tourner après hibernation et réveil.
+Ubuntu 24.04 minimal, root, disque de 8 Go (fichier creux), Python 3 avec pip et venv, git, curl, build-essential (gcc, make), Node.js 24 LTS avec npm, et Docker (moteur, Compose, Buildx). Docker démarre à la première commande `docker` : une VM qui ne s'en sert pas ne paie ni temps de démarrage ni mémoire. Vérifié sur le serveur : `docker run`, `docker build`, port publié, `docker compose` à deux services, et un conteneur qui continue de tourner après hibernation et réveil.
 
 ## Réseau des VM
 

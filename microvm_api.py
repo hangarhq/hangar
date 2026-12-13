@@ -12,17 +12,26 @@ Lancer en root sur l'hôte :  sudo python3 microvm_api.py
 Routes (en-tête obligatoire : Authorization: Bearer <clé API du client>)
 Un client ne voit que ses VM ; un client admin voit tout et n'a pas de quota par client.
   GET    /me                  client, quota, VM en cours
-  POST   /vms                 {"mem_mib":1024,"vcpus":1,"internet":false}  -> crée et démarre
+  POST   /vms                 {"mem_mib":1024,"vcpus":1,"internet":false,"timeout":1800}  -> crée et démarre
   POST   /vms/<id>/internet   {"enabled":true}                             -> ouvre ou coupe l'accès sortant
+  POST   /vms/<id>/timeout    {"timeout":3600} -> la VM sera détruite dans 3600 s (prolonge ou raccourcit ;
+                               plafond depuis la création : MAX_LIFETIME_S en gratuit, MAX_LIFETIME_PAID_S sinon)
                               429 si le quota de VM simultanées du client est atteint
   GET    /vms                 liste
   GET    /vms/<id>            détail
   POST   /vms/<id>/exec       {"cmd":"python3 -c 'print(42)'","timeout":60}
+  POST   /vms/<id>/ports      {"port":5173} -> {"port","url"} : URL d'aperçu publique https://<port>-<jeton>.<PREVIEW_DOMAIN>
+                               vers ce port de la VM (offres payantes) ; GET la liste, DELETE /vms/<id>/ports/<port> la ferme
+  GET    /_preview/auth       interne, appelé par Caddy pour chaque requête d'aperçu : réveille la VM, renvoie l'amont
   POST   /vms/<id>/pause      met en pause (RAM gardée, CPU libéré)
   POST   /vms/<id>/hibernate  snapshot sur disque puis arrêt du processus (RAM libérée)
   POST   /vms/<id>/resume     reprend (depuis pause ou hibernation)
   DELETE /vms/<id>            détruit la VM et efface son disque
   GET    /usage               heures-VM consommées (pour la facturation) ; tous les clients pour un admin
+  GET    /dpa                 sans clé : version en vigueur de l'accord de sous-traitance (DPA) et où la lire ;
+                               avec une clé, dit aussi si le client l'a acceptée
+  POST   /dpa/accept          {"version":"...","company":"...","name":"...","title":"..."} -> enregistre l'acceptation
+  GET    /admin/dpa           clients admin seulement : qui a accepté quelle version, quand
   GET    /admin/stats         clients admin seulement : état de l'hôte (RAM, CPU, disque), VM, clients
   POST   /billing/checkout    {"packs":0} -> {"url"} page de paiement Stripe de l'abonnement Pro (+ packs de VM) ;
                               déjà Pro : change le nombre de packs -> {"updated":true,"packs","max_vms"}
@@ -57,7 +66,7 @@ Zéro rétention des données client (MICROVM_ZDR, actif par défaut) :
 Seules les métadonnées de facturation sont conservées (client, VM, taille, durées).
 
 Cycle de vie automatique : hibernation (snapshot disque) après IDLE_PAUSE_S sans activité,
-destruction après MAX_LIFETIME_S, destruction si le processus Firecracker meurt.
+destruction à échéance (MAX_LIFETIME_S par défaut, réglable par VM avec /timeout), destruction si le processus Firecracker meurt.
 Uniquement la bibliothèque standard Python.
 """
 import argparse
@@ -71,6 +80,7 @@ import ipaddress
 import json
 import math
 import os
+import re
 import resource
 import secrets
 import shlex
@@ -100,7 +110,11 @@ DB_PATH = f"{WORKDIR}/usage.sqlite"
 DEFAULT_CLIENT_MAX_VMS = int(os.environ.get("DEFAULT_CLIENT_MAX_VMS", 5))
 LISTEN = os.environ.get("MICROVM_LISTEN", "127.0.0.1:8080")
 IDLE_PAUSE_S = int(os.environ.get("IDLE_PAUSE_S", 600))        # 10 min
-MAX_LIFETIME_S = int(os.environ.get("MAX_LIFETIME_S", 1800))   # 30 min
+MAX_LIFETIME_S = int(os.environ.get("MAX_LIFETIME_S", 1800))   # 30 min : durée par défaut, et plafond du plan gratuit
+MAX_LIFETIME_PAID_S = int(os.environ.get("MAX_LIFETIME_PAID_S", 86400))   # 24 h : plafond des comptes payants
+PREVIEW_DOMAIN = os.environ.get("PREVIEW_DOMAIN", "vm.usehangar.ai")    # *.PREVIEW_DOMAIN pointe vers ce serveur
+PREVIEW_MAX_PORTS = 5            # ports exposés au plus par VM
+PREVIEW_TOKEN_LEN = 12           # a-z0-9 : 62 bits, impossible à deviner
 MAX_VMS = int(os.environ.get("MAX_VMS", 100))
 MAX_MEM_MIB = int(os.environ.get("MAX_MEM_MIB", 8192))
 MAX_VCPUS = int(os.environ.get("MAX_VCPUS", 4))
@@ -213,6 +227,8 @@ def db():
                 " model TEXT NOT NULL, requests INT NOT NULL DEFAULT 0, prompt_tokens INT NOT NULL DEFAULT 0,"
                 " completion_tokens INT NOT NULL DEFAULT 0, cost_usd REAL NOT NULL DEFAULT 0,"
                 " PRIMARY KEY (client, month, model))")
+    con.execute("CREATE TABLE IF NOT EXISTS dpa (client TEXT NOT NULL, version TEXT NOT NULL, accepted REAL NOT NULL,"
+                " company TEXT NOT NULL, signer TEXT NOT NULL, title TEXT, PRIMARY KEY (client, version))")
     have = {r[1] for r in con.execute("PRAGMA table_info(waitlist)")}
     for col in ("company TEXT", "plan TEXT", "usecase TEXT", "lang TEXT", "invited REAL", "client TEXT"):
         if col.split()[0] not in have:
@@ -632,9 +648,10 @@ def _require(vm, *states):
 
 
 # ---------- Cycle de vie ----------
-def create_vm(mem_mib=1024, vcpus=1, internet=False, client="default", max_vms=None):
+def create_vm(mem_mib=1024, vcpus=1, internet=False, client="default", max_vms=None, lifetime_s=None):
     """max_vms : quota de VM simultanées du client (None = pas de quota). Les VM hibernées comptent :
-    elles gardent leur disque, leur slot réseau et peuvent repartir à tout moment."""
+    elles gardent leur disque, leur slot réseau et peuvent repartir à tout moment.
+    lifetime_s : durée avant destruction automatique (MAX_LIFETIME_S par défaut), déjà validée par l'appelant."""
     jailed = JAILER
     mem_mib, vcpus = _check_size(mem_mib, vcpus, jailed)
     with LOCK:
@@ -656,6 +673,7 @@ def create_vm(mem_mib=1024, vcpus=1, internet=False, client="default", max_vms=N
     vm = {"id": vm_id, "slot": slot, "tap": f"fc-{vm_id}"[:15], "host_ip": host_ip, "ip": guest_ip,
           "dir": vdir, "api_sock": f"{vdir}/api.sock", "proc": None, "mem_mib": mem_mib, "vcpus": vcpus,
           "internet": bool(internet), "client": client, "state": "booting", "created": now,
+          "expires": now + (MAX_LIFETIME_S if lifetime_s is None else lifetime_s),
           "last_active": now, "running_s": 0.0, "resumed_at": now, "snap_gen": 0,
           "lock": threading.RLock(), "busy": 0, "jailed": jailed, "jail_dir": jail_dir,
           "uid": JAILER_UID_BASE + slot if jailed else None, "zdr": ZDR}
@@ -974,6 +992,95 @@ def _resume(vm):
     vm["state"] = "running"
 
 
+# ---------- URL d'aperçu ----------
+# https://<port>-<jeton>.<PREVIEW_DOMAIN> : Caddy demande à /_preview/auth où envoyer la requête, puis la relaie
+# au port de la VM. Le jeton n'existe que dans la VM en mémoire : il disparaît avec elle.
+_PREVIEW_ALPHABET = "abcdefghijklmnopqrstuvwxyz0123456789"
+
+
+def _preview_host_re():
+    return re.compile(r"([0-9]{1,5})-([a-z0-9]{%d})\.%s" % (PREVIEW_TOKEN_LEN, re.escape(PREVIEW_DOMAIN)))
+
+
+def preview_url(port, token):
+    return f"https://{port}-{token}.{PREVIEW_DOMAIN}"
+
+
+def list_ports(vm):
+    return [{"port": p, "url": preview_url(p, t)} for p, t in sorted(vm.get("ports", {}).items())]
+
+
+def _port_arg(port):
+    if isinstance(port, bool) or not isinstance(port, int) or not 1 <= port <= 65535:
+        raise ApiError(400, "port must be an integer between 1 and 65535")
+    if port == 22:
+        raise ApiError(400, "port 22 (SSH) cannot be exposed")
+    return port
+
+
+def open_port(vm_id, port, client):
+    if on_free_plan(client):
+        raise ApiError(403, "preview URLs are included in the Pro plan")
+    port = _port_arg(port)
+    vm = get_vm(vm_id)
+    with vm["lock"]:
+        if vm["state"] == "destroyed":
+            raise ApiError(404, "unknown vm")
+        ports = vm.setdefault("ports", {})
+        if port not in ports:
+            if len(ports) >= PREVIEW_MAX_PORTS:
+                raise ApiError(409, f"at most {PREVIEW_MAX_PORTS} ports per VM: close one first")
+            ports[port] = "".join(secrets.choice(_PREVIEW_ALPHABET) for _ in range(PREVIEW_TOKEN_LEN))
+        return {"port": port, "url": preview_url(port, ports[port])}
+
+
+def close_port(vm_id, port):
+    vm = get_vm(vm_id)
+    with vm["lock"]:
+        if vm.get("ports", {}).pop(port, None) is None:
+            raise ApiError(404, "this port is not exposed")
+    return {"closed": port}
+
+
+def preview_target(host):
+    """Hôte d'une requête d'aperçu -> (vm, port), réveillée si besoin. ApiError si le lien ne mène nulle part."""
+    m = _preview_host_re().fullmatch((host or "").lower().split(":")[0])
+    if not m:
+        raise ApiError(404, "unknown preview")
+    port, token = int(m.group(1)), m.group(2)
+    with LOCK:
+        vms = list(VMS.values())
+    vm = next((v for v in vms if hmac.compare_digest(v.get("ports", {}).get(port, ""), token)), None)
+    if vm is None:
+        raise ApiError(404, "unknown preview")
+    if free_hours_left(vm["client"]) == 0:
+        raise ApiError(402, "the free VM hours of this account are used up")
+    with vm["lock"]:
+        if vm["state"] not in ("running", "paused", "hibernated"):
+            raise ApiError(404 if vm["state"] == "destroyed" else 503, "unknown preview"
+                           if vm["state"] == "destroyed" else "the VM is not ready")
+        _resume(vm)
+        vm["last_active"] = clock()      # une page consultée compte comme une activité : pas d'hibernation
+    return vm, port
+
+
+PREVIEW_PAGES = {
+    404: ("This preview does not exist", "The link is wrong, the port was closed, or its VM was destroyed."),
+    402: ("Preview paused", "The free VM hours of this account are used up for this month."),
+    503: ("Preview not ready", "The VM is starting. Reload in a moment."),
+}
+
+
+def preview_page(status):
+    title, text = PREVIEW_PAGES.get(status, ("Preview unavailable", "Try again in a moment."))
+    return (f'<!DOCTYPE html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width">'
+            f'<meta name="robots" content="noindex"><title>{title} · Hangar</title>'
+            f'<body style="font:15px/1.5 system-ui,sans-serif;max-width:520px;margin:18vh auto;padding:0 24px;color:#18181b">'
+            f'<h1 style="font-size:20px">{title}</h1><p>{text}</p>'
+            f'<p style="color:#71717a;font-size:13px">Served by <a href="https://usehangar.ai" style="color:inherit">Hangar</a>, '
+            f'sovereign microVMs in Europe.</p></body></html>').encode()
+
+
 def destroy_vm(vm_id):
     with LOCK:
         vm = VMS.pop(vm_id, None)
@@ -1010,7 +1117,7 @@ def reap_once(now=None):
     spent = {}      # comptes gratuits ayant épuisé leurs heures du mois : leurs VM s'arrêtent
     for vm_id, vm in list(VMS.items()):
         try:
-            if now - vm["created"] > MAX_LIFETIME_S:
+            if now >= vm["expires"]:
                 destroy_vm(vm_id)
                 continue
             name = vm["client"]
@@ -1058,8 +1165,10 @@ def health():
 
 def public(vm):
     keys = ("id", "ip", "state", "mem_mib", "vcpus", "internet", "client", "created", "last_active",
-            "boot_ms", "restore_ms")
+            "boot_ms", "restore_ms", "expires")
     out = {k: vm.get(k) for k in keys}
+    out["ports"] = list_ports(vm)
+    out["expires_in_s"] = max(0, round(vm["expires"] - clock()))
     out["responsive"] = vm.get("responsive", True)     # faux si la dernière commande n'a pas pu entrer dans la VM
     running = clock() - vm["resumed_at"] if vm["state"] == "running" else 0
     out["running_s"] = round(vm["running_s"] + running, 1)
@@ -1188,6 +1297,34 @@ def plan_of(client):
     if is_pro(client):
         return "pro"
     return "free" if client.startswith(SIGNUP_PREFIX) else "custom"
+
+
+def max_lifetime(client):
+    """Durée de vie maximale d'une VM, comptée depuis sa création."""
+    return MAX_LIFETIME_S if on_free_plan(client) else max(MAX_LIFETIME_S, MAX_LIFETIME_PAID_S)
+
+
+def _lifetime_arg(value, client, age=0.0):
+    """Valide un "timeout" de VM (secondes restantes avant destruction) : entier, et la VM ne dépasse pas
+    le plafond du plan depuis sa création (age = âge actuel de la VM)."""
+    cap = max_lifetime(client)
+    if isinstance(value, bool) or not isinstance(value, int) or value < 1:
+        raise ApiError(400, "timeout must be a positive integer (seconds)")
+    if age + value > cap:
+        left = max(0, int(cap - age))
+        hint = " Upgrade to Pro for VMs that live up to 24 hours." if on_free_plan(client) and cap < MAX_LIFETIME_PAID_S else ""
+        raise ApiError(400, f"a VM lives at most {cap} s on your plan: timeout can be {left} at most for this VM.{hint}")
+    return value
+
+
+def set_vm_timeout(vm_id, value, client):
+    vm = get_vm(vm_id)
+    with vm["lock"]:
+        if vm["state"] == "destroyed":
+            raise ApiError(404, "unknown vm")
+        now = clock()
+        vm["expires"] = now + _lifetime_arg(value, client, now - vm["created"])
+        return public(vm)
 
 
 def _billing_page(lang):
@@ -1545,6 +1682,58 @@ def prepare_completion(client, body):
     return body, cat[model]
 
 
+# ---------- DPA (accord de sous-traitance RGPD) ----------
+# Le texte fait foi sur le site (/dpa, /dpa.md). L'API garde la version en vigueur et qui l'a acceptée,
+# quand et au nom de quelle société : rien d'autre.
+# Tant que le texte n'est pas publié sur le site, les routes DPA répondent comme si elles n'existaient pas.
+DPA_PUBLISHED = os.environ.get("DPA_PUBLISHED", "").lower() in ("1", "true", "yes", "on")
+DPA_VERSION = os.environ.get("DPA_VERSION", "2026-12-11")
+DPA_URL = os.environ.get("DPA_URL", "https://usehangar.ai/dpa")
+DPA_FIELD_MAX = 200
+
+
+def _dpa_field(b, key, required=True):
+    v = b.get(key)
+    if v is None and not required:
+        return None
+    if not isinstance(v, str) or not v.strip() or len(v) > DPA_FIELD_MAX or any(ord(ch) < 32 for ch in v):
+        raise ApiError(400, f"{key} must be a non-empty string of {DPA_FIELD_MAX} characters at most")
+    return v.strip()
+
+
+def dpa_info():
+    return {"version": DPA_VERSION, "url": DPA_URL, "text_url": DPA_URL + ".md",
+            "accept": "POST /dpa/accept with version, company, name and optionally title"}
+
+
+def dpa_accepted(client):
+    with db() as con:
+        r = con.execute("SELECT version, accepted, company, signer, title FROM dpa WHERE client=? AND version=?",
+                        (client, DPA_VERSION)).fetchone()
+    if not r:
+        return None
+    return {"version": r[0], "accepted_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(r[1])),
+            "company": r[2], "name": r[3], "title": r[4]}
+
+
+def accept_dpa(client, b):
+    if b.get("version") != DPA_VERSION:
+        raise ApiError(409, f"the current DPA is version {DPA_VERSION}: read it at {DPA_URL}, then accept that version")
+    company, signer, title = _dpa_field(b, "company"), _dpa_field(b, "name"), _dpa_field(b, "title", required=False)
+    with db() as con:
+        # Une acceptation est un acte daté : la refaire ne l'écrase pas.
+        con.execute("INSERT OR IGNORE INTO dpa (client, version, accepted, company, signer, title) VALUES (?,?,?,?,?,?)",
+                    (client, DPA_VERSION, time.time(), company, signer, title))
+    return dpa_accepted(client)
+
+
+def list_dpa():
+    with db() as con:
+        rows = con.execute("SELECT client, version, accepted, company, signer, title FROM dpa ORDER BY accepted").fetchall()
+    return [{"client": r[0], "version": r[1], "accepted_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(r[2])),
+             "company": r[3], "name": r[4], "title": r[5]} for r in rows]
+
+
 # ---------- HTTP ----------
 class Handler(BaseHTTPRequestHandler):
     timeout = HTTP_TIMEOUT_S
@@ -1606,6 +1795,27 @@ class Handler(BaseHTTPRequestHandler):
             self.send_header(k, v)
         self.end_headers()
         self.wfile.write(body)
+
+    def _preview_auth(self):
+        # Appelé par Caddy (forward_auth) avec l'hôte d'origine ; jamais exposé par le site de l'API (bloqué dans Caddy).
+        # 2xx : Caddy relaie vers X-Hangar-Upstream. Sinon cette réponse est montrée telle quelle au visiteur.
+        try:
+            vm, port = preview_target(self.headers.get("X-Forwarded-Host"))
+        except ApiError as e:
+            body = preview_page(e.status)
+            self.send_response(e.status)
+            for k, v in (("Content-Type", "text/html; charset=utf-8"), ("Content-Length", str(len(body))),
+                         ("Cache-Control", "no-store")):
+                self.send_header(k, v)
+            self.end_headers()
+            return self.wfile.write(body)
+        except Exception as e:  # noqa: BLE001
+            print("aperçu :", type(e).__name__, e)
+            return self._send(502, {"error": "the VM could not be woken up"})
+        self.send_response(200)
+        self.send_header("X-Hangar-Upstream", f"{vm['ip']}:{port}")
+        self.send_header("Content-Length", "0")
+        self.end_headers()
 
     def _waitlist(self, method):
         """Inscription publique depuis le site : pas de clé, mais origine, débit et taille bornés."""
@@ -1824,8 +2034,15 @@ class Handler(BaseHTTPRequestHandler):
                 h = {"status": h["status"]}         # public : un seul mot. Le détail des contrôles demande une clé admin.
             return self._send(200 if method == "OPTIONS" or h["status"] == "ok" else 503, {} if method == "OPTIONS" else h,
                               [("Access-Control-Allow-Origin", "*"), ("Cache-Control", "no-store")])
+        if DPA_PUBLISHED and path == "/dpa" and method in ("GET", "OPTIONS"):        # public : la version en vigueur et où la lire
+            who = authenticate(self.headers.get("Authorization"))
+            info = dpa_info() if who is None else {**dpa_info(), "accepted": dpa_accepted(who["name"])}
+            return self._send(200, {} if method == "OPTIONS" else info,
+                              [("Access-Control-Allow-Origin", "*"), ("Cache-Control", "no-store")])
         if method == "GET" and path == "/dash":
             return self._dashboard()
+        if path == "/_preview/auth":
+            return self._preview_auth()
         if not self._auth():
             return
         parts = [p for p in self.path.split("?", 1)[0].split("/") if p]
@@ -1836,12 +2053,20 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(200, {"client": c["name"], "admin": c["admin"], "plan": plan_of(c["name"]),
                                         "packs": bill.get("packs", 0) if is_pro(c["name"]) else 0,
                                         "max_vms": None if c["admin"] else c["max_vms"],
+                                        "max_lifetime_s": max_lifetime(c["name"]),
                                         "vms": client_vm_count(c["name"]),
                                         "inference": {"spent_usd": round(inference_spent(c["name"]), 4),
                                                       "budget_usd": inference_budget(c)},
+                                        **({"dpa": dpa_accepted(c["name"])} if DPA_PUBLISHED else {}),
                                         **({} if free_hours_left(c["name"]) is None else
                                            {"hours_month": SIGNUP_HOURS_MONTH,
                                             "hours_left": round(free_hours_left(c["name"]), 2)})})
+            if DPA_PUBLISHED and method == "POST" and parts == ["dpa", "accept"]:
+                return self._send(200, {"accepted": accept_dpa(c["name"], self._body())})
+            if DPA_PUBLISHED and method == "GET" and parts == ["admin", "dpa"]:
+                if not c["admin"]:
+                    raise ApiError(403, "admin clients only")
+                return self._send(200, list_dpa())
             if method == "POST" and parts == ["vms"]:
                 b = self._body()   # le client est celui de la clé : un champ "client" du corps est ignoré
                 internet = b.get("internet", False)
@@ -1856,9 +2081,10 @@ class Handler(BaseHTTPRequestHandler):
                             isinstance(cpus, (int, float)) and not isinstance(cpus, bool) and cpus > SIGNUP_MAX_VCPUS):
                         raise ApiError(403, f"the free plan is limited to {SIGNUP_MAX_MEM_MIB} MiB and "
                                             f"{SIGNUP_MAX_VCPUS:g} vCPU per VM")
+                lifetime = None if b.get("timeout") is None else _lifetime_arg(b["timeout"], c["name"])
                 try:
                     vm = create_vm(b.get("mem_mib", 1024), b.get("vcpus", DEFAULT_VCPUS), internet, c["name"],
-                                   None if c["admin"] else c["max_vms"])
+                                   None if c["admin"] else c["max_vms"], lifetime)
                 except ApiError:
                     raise                           # demande refusée (quota, taille) : l'API va bien
                 except Exception:
@@ -1904,6 +2130,15 @@ class Handler(BaseHTTPRequestHandler):
                     if enabled and not SIGNUP_INTERNET and on_free_plan(c["name"]):
                         raise ApiError(403, "internet access is not included in the free plan")
                     return self._send(200, set_internet(vm_id, enabled))
+                if parts[2:3] == ["ports"]:
+                    if method == "POST" and len(parts) == 3:
+                        return self._send(200, open_port(vm_id, self._body().get("port"), vm["client"]))
+                    if method == "GET" and len(parts) == 3:
+                        return self._send(200, list_ports(vm))
+                    if method == "DELETE" and len(parts) == 4 and parts[3].isdigit():
+                        return self._send(200, close_port(vm_id, int(parts[3])))
+                if method == "POST" and parts[2:] == ["timeout"]:
+                    return self._send(200, set_vm_timeout(vm_id, self._body().get("timeout"), vm["client"]))
                 if method == "POST" and parts[2:] == ["pause"]:
                     return self._send(200, pause_vm(vm_id))
                 if method == "POST" and parts[2:] == ["hibernate"]:

@@ -9,12 +9,12 @@
     "source": "github",
     "subfolder": "npm/hangar-mcp"
   },
-  "version": "0.2.2",
+  "version": "0.3.0",
   "packages": [
     {
       "registryType": "npm",
       "identifier": "@gethangar/mcp",
-      "version": "0.2.2",
+      "version": "0.3.0",
       "transport": {
         "type": "stdio"
       },

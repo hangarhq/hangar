@@ -54,12 +54,14 @@ Ask your agent, for example:
 | `run_command` | Runs a shell command and returns `exit_code`, `stdout`, `stderr`. |
 | `write_file` | Writes a text file in the VM (up to about 500 KB). |
 | `set_internet` | Opens or cuts internet access on a live VM. |
-| `list_vms` | Lists your current VMs. |
+| `expose_port` | Public HTTPS URL to a port of the VM, to show a web app or an API (paid plans). |
+| `set_timeout` | Extends (or shortens) the life of a VM: up to 24 hours on paid plans. |
+| `list_vms` | Lists your current VMs, with the time each one has left. |
 | `destroy_vm` | Destroys a VM and erases its disk and memory. |
 
 ## Good to know
 
-- **Lifetime**: a VM hibernates after 10 minutes without a command (it wakes up by itself on the next one) and is destroyed 30 minutes after creation.
+- **Lifetime**: a VM hibernates after 10 minutes without a command (it wakes up by itself on the next one) and is destroyed 30 minutes after creation, unless you set another timeout at creation or later with `set_timeout` (up to 24 hours on paid plans).
 - **Internet**: off by default. With `internet: true`, the VM can make outbound connections (pip, git, curl) but nothing can connect to it.
 - **Docker**: installed in every VM, it starts on the first `docker` command. To pull an image, create the VM with `internet: true`. Running containers survive hibernation.
 - **Quota**: each key has a maximum number of simultaneous VMs. Destroy the ones you no longer need.
@@ -75,6 +77,19 @@ Ask your agent, for example:
 | `HANGAR_TOOLS` | Comma-separated list of the tools to expose, for example `create_vm,run_command,destroy_vm`. Default: all. |
 | `HANGAR_DEFAULT_MEM_MIB` | Memory of a new VM when the agent does not say. Default: `1024`. |
 | `HANGAR_DEFAULT_INTERNET` | `1` to give new VMs internet access unless the agent says otherwise. Default: off. |
+
+## Data processing agreement (DPA)
+
+Hangar's GDPR data processing agreement (the European Commission's standard clauses, completed with our annexes) can be read and accepted from a terminal, by you or by your agent:
+
+```bash
+npx @gethangar/mcp dpa                 # version in force, and whether your account accepted it
+npx @gethangar/mcp dpa text            # full text
+HANGAR_API_KEY=mvm_... npx @gethangar/mcp dpa accept --company "Acme SAS" --name "Ada Martin" --title "CTO" --yes
+npx @gethangar/mcp dpa changes         # ask for changes or a countersigned copy
+```
+
+Accepting is a signature for the company named. The text is at [usehangar.ai/dpa](https://usehangar.ai/dpa), the sub-processors at [usehangar.ai/subprocessors](https://usehangar.ai/subprocessors).
 
 ## License
 

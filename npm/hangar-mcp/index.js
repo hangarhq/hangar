@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Hangar MCP server (stdio). No dependencies: line-delimited JSON-RPC on stdin/stdout,
 // and the Hangar API over HTTPS with Node's fetch. Nothing is written to the local disk.
-const VERSION = "0.2.2";
+const VERSION = "0.3.0";
 const DEFAULT_URL = "https://api.usehangar.ai";
 const URL_BASE = (process.env.HANGAR_URL || DEFAULT_URL).replace(/\/+$/, "");
 // Defaults chosen during setup (npx @gethangar/mcp): the agent can still override them per VM.
@@ -30,7 +30,7 @@ async function api(method, path, body, timeoutS = 120) {
     const hint = res.status === 401 ? " Unknown or revoked API key."
       : res.status === 429 ? " Destroy a VM you no longer need (destroy_vm), then retry."
       : res.status === 503 && /ne répond plus/.test(data.error || "") ? " The VM no longer answers (saturated or crashed from inside): destroy it and create a new one."
-      : res.status === 404 ? " The VM may have been destroyed (30 minute lifetime): create a new one."
+      : res.status === 404 ? " The VM may have been destroyed (its lifetime ran out; 30 minutes unless extended with set_timeout): create a new one."
       : "";
     throw new Error(`Hangar ${res.status}: ${data.error || "error"}.${hint}`);
   }
@@ -46,14 +46,15 @@ const ALL_TOOLS = [
       "Docker with Compose and Buildx, 8 GB disk). " +
       "It is ready in about 3 seconds and returns its id. " +
       (DEFAULT_INTERNET ? "Internet access is on by default. " : "Internet access is off by default; set_internet can open it later. ") +
-      "The VM is destroyed automatically 30 minutes after creation and nothing is kept: " +
-      "copy out what you need before that, and call destroy_vm as soon as you are done.",
+      "The VM is destroyed automatically after its timeout (30 minutes by default; set timeout here or extend it later with set_timeout) " +
+      "and nothing is kept: copy out what you need before that, and call destroy_vm as soon as you are done.",
     inputSchema: { type: "object", additionalProperties: false, properties: {
       mem_mib: { type: "integer", minimum: 128, maximum: 8192, description: `Memory in MiB (default ${DEFAULT_MEM}). Use 2048 or more for Docker or a build.` },
       vcpus: { type: "number", minimum: 0.5, maximum: 4, description: "Number of vCPUs (default 0.5). Use 2 for builds or heavy test suites." },
       internet: { type: "boolean", description: `true to allow outbound internet access (pip install, git clone, docker pull). Default: ${DEFAULT_INTERNET}.` },
+      timeout: { type: "integer", minimum: 1, maximum: 86400, description: "Seconds before the VM is destroyed (default 1800). Up to 1800 on the free plan, 86400 (24 h) on paid plans." },
     } },
-    run: (a) => api("POST", "/vms", { mem_mib: a.mem_mib ?? DEFAULT_MEM, internet: a.internet ?? DEFAULT_INTERNET, ...(a.vcpus ? { vcpus: a.vcpus } : {}) }),
+    run: (a) => api("POST", "/vms", { mem_mib: a.mem_mib ?? DEFAULT_MEM, internet: a.internet ?? DEFAULT_INTERNET, ...(a.vcpus ? { vcpus: a.vcpus } : {}), ...(a.timeout ? { timeout: a.timeout } : {}) }),
   },
   {
     name: "run_command",
@@ -106,9 +107,38 @@ const ALL_TOOLS = [
     run: (a) => api("POST", `/vms/${encodeURIComponent(a.vm_id)}/internet`, { enabled: a.enabled === true }),
   },
   {
+    name: "expose_port",
+    short: "get a public URL to a port",
+    description: "Gives a public HTTPS URL (https://<port>-<token>.vm.usehangar.ai) that serves a port of a microVM: " +
+      "use it to show a web app, an API or a dev server to the user. Anyone with the URL can open it; it stops working when the port is closed or the VM is destroyed. " +
+      "The server in the VM must listen on 0.0.0.0, not 127.0.0.1 or localhost. Dev servers that check the Host header need it allowed: " +
+      "Vite: server.allowedHosts ['.vm.usehangar.ai'] (or --host 0.0.0.0 with allowedHosts true); Django: ALLOWED_HOSTS. " +
+      "Calling it again for the same port returns the same URL. Paid plans only; up to 5 ports per VM.",
+    inputSchema: { type: "object", additionalProperties: false, required: ["vm_id", "port"], properties: {
+      vm_id: str("Id returned by create_vm."),
+      port: { type: "integer", minimum: 1, maximum: 65535, description: "Port the server listens on inside the VM, for example 5173, 3000 or 8000." },
+      close: { type: "boolean", description: "true to close this port's URL instead of opening it." },
+    } },
+    run: (a) => a.close
+      ? api("DELETE", `/vms/${encodeURIComponent(a.vm_id)}/ports/${Number(a.port)}`)
+      : api("POST", `/vms/${encodeURIComponent(a.vm_id)}/ports`, { port: a.port }),
+  },
+  {
+    name: "set_timeout",
+    short: "keep a VM alive longer",
+    description: "Sets how long an existing microVM has left before it is destroyed, counted from now: extends it for a long task, or shortens it. " +
+      "The total life of a VM since its creation is capped: 30 minutes on the free plan, 24 hours on paid plans. " +
+      "Returns the VM with expires_in_s. list_vms shows the time left of each VM.",
+    inputSchema: { type: "object", additionalProperties: false, required: ["vm_id", "timeout"], properties: {
+      vm_id: str("Id returned by create_vm."),
+      timeout: { type: "integer", minimum: 1, maximum: 86400, description: "Seconds from now before the VM is destroyed, for example 3600." },
+    } },
+    run: (a) => api("POST", `/vms/${encodeURIComponent(a.vm_id)}/timeout`, { timeout: a.timeout }),
+  },
+  {
     name: "list_vms",
     short: "see what is running",
-    description: "Lists your current microVMs with their state (running, paused, hibernated), size and age. " +
+    description: "Lists your current microVMs with their state (running, paused, hibernated), size, age and time left (expires_in_s). " +
       "A hibernated VM wakes up by itself on the next run_command. " +
       "responsive: false means the last command could not get in (the VM is saturated or crashed from inside): destroy it.",
     inputSchema: { type: "object", additionalProperties: false, properties: {} },
@@ -144,7 +174,7 @@ async function handle(msg) {
         serverInfo: { name: "hangar", version: VERSION },
         instructions: "Hangar provides disposable Linux microVMs hosted in Europe (France). Create a VM with create_vm, " +
           "work in it with run_command and write_file, then destroy it with destroy_vm. " +
-          "A VM lives 30 minutes at most and nothing is kept once it is destroyed.",
+          "A VM lives 30 minutes unless extended with set_timeout (up to 24 hours on paid plans), and nothing is kept once it is destroyed.",
       });
     case "ping":
       return reply({});
@@ -169,6 +199,10 @@ async function handle(msg) {
 }
 
 if (process.argv.includes("--version")) { console.log(VERSION); process.exit(0); }
+if (process.argv[2] === "dpa") {                // data processing agreement: read, accept, status
+  const { dpa } = await import("./dpa.js");
+  process.exit(await dpa(process.argv.slice(3), { urlBase: URL_BASE, apiKey: API_KEY }));
+}
 // Started by hand in a terminal (or with "init"): interactive setup. Started by an MCP client: the server.
 if (process.argv.includes("init") || (process.stdin.isTTY && process.stdout.isTTY)) {
   if (!process.stdin.isTTY || !process.stdout.isTTY) {

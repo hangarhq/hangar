@@ -8,140 +8,151 @@
 <style>
   :root {
     color-scheme: dark;
-    --plane: #05060d; --surface: #0a0e1a; --ink: #d9f7ff; --ink2: #7089a6;
-    --grid: #16233a; --axis: #2a4266; --accent: #00e5ff; --hot: #ff2bd6;
-    --good: #39ff88; --warning: #ffd400; --serious: #ff8a3d; --critical: #ff3355; --idle: #5d6f8a;
-    --mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, monospace;
+    --plane: #0a0a0b; --surface: #111113; --raised: #17171a; --line: #232327; --line2: #2e2e33;
+    --ink: #ededef; --ink2: #8f8f98; --ink3: #5f5f68;
+    --violet: #a78bfa; --blue: #60a5fa; --teal: #2dd4bf; --pink: #f472b6; --amber: #fbbf24;
+    --accent: var(--blue);
+    --good: #34d399; --warning: #fbbf24; --critical: #fb7185; --idle: #71717a;
+    --mono: ui-monospace, "Geist Mono", "SF Mono", SFMono-Regular, Menlo, Consolas, monospace;
+    --sans: "Geist", Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  }
+  @media (prefers-color-scheme: light) {
+    :root { color-scheme: light;
+      --plane: #fafafa; --surface: #ffffff; --raised: #f4f4f5; --line: #ebebee; --line2: #dcdce0;
+      --ink: #18181b; --ink2: #6b6b75; --ink3: #a1a1aa;
+      --violet: #7c3aed; --blue: #2563eb; --teal: #0d9488; --pink: #db2777; --amber: #d97706;
+      --good: #059669; --warning: #d97706; --critical: #e11d48; --idle: #a1a1aa; }
   }
   * { box-sizing: border-box; }
-  body { margin: 0; background: var(--plane); color: var(--ink);
-         font: 14px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
-  main { max-width: 1180px; margin: 0 auto; padding: 20px 20px 48px; }
-  header { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; margin-bottom: 16px; }
-  h1 { font-size: 18px; margin: 0; font-weight: 650; }
-  h2 { font-size: 14px; margin: 0 0 10px; font-weight: 600; }
+  body { margin: 0; min-height: 100vh; color: var(--ink); background: var(--plane);
+         font: 14px/1.5 var(--sans); -webkit-font-smoothing: antialiased; }
+  body::before { content: ""; position: fixed; inset: 0 0 auto 0; height: 340px; pointer-events: none; z-index: -1;
+         background: radial-gradient(600px 240px at 15% -60px, color-mix(in srgb, var(--violet) 22%, transparent), transparent 70%),
+                     radial-gradient(520px 220px at 55% -80px, color-mix(in srgb, var(--blue) 18%, transparent), transparent 70%),
+                     radial-gradient(520px 220px at 92% -60px, color-mix(in srgb, var(--pink) 16%, transparent), transparent 70%); }
+  main { max-width: 1200px; margin: 0 auto; padding: 0 24px 56px; }
+  header { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 22px 0 20px;
+           margin-bottom: 24px; border-bottom: 1px solid var(--line); }
+  .logo { width: 26px; height: 26px; border-radius: 8px; flex: none;
+          background: conic-gradient(from 200deg, var(--violet), var(--blue), var(--teal), var(--pink), var(--violet)); }
+  h1 { font-size: 16px; margin: 0; font-weight: 600; letter-spacing: -.01em; }
+  h1 .slash { color: var(--ink3); font-weight: 400; margin: 0 6px; }
+  h1 .page { color: var(--ink2); font-weight: 500; }
+  h2 { font-size: 13px; margin: 0 0 14px; font-weight: 500; color: var(--ink2); }
   .sub { color: var(--ink2); }
   .spacer { flex: 1; }
-  button { font: inherit; color: var(--ink); background: var(--surface); border: 1px solid var(--axis);
-           border-radius: 6px; padding: 5px 10px; cursor: pointer; }
-  button:hover { border-color: var(--ink2); }
-  .card { background: var(--surface); border: 1px solid var(--grid); border-radius: 10px; padding: 14px 16px; }
-  .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(205px, 1fr)); gap: 12px; }
-  .tile .label { color: var(--ink2); font-size: 13px; }
-  .tile .value { font-size: 26px; font-weight: 650; font-variant-numeric: tabular-nums; margin: 2px 0; }
-  .tile .value small { font-size: 14px; font-weight: 400; color: var(--ink2); }
-  .tile .note { color: var(--ink2); font-size: 12.5px; min-height: 18px; }
-  .meter { height: 6px; border-radius: 3px; margin: 8px 0 6px; overflow: hidden;
-           background: color-mix(in srgb, var(--fill, var(--accent)) 20%, var(--surface)); }
-  .meter > i { display: block; height: 100%; border-radius: 3px; background: var(--fill, var(--accent));
-               transition: width .4s; }
-  .charts { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 12px; margin-top: 12px; }
+  .pills { display: flex; gap: 6px; flex-wrap: wrap; }
+  .pill { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--ink2);
+          padding: 3px 10px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface); }
+  .pill::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--c, var(--good)); }
+  .live::before { animation: pulse 2s ease-in-out infinite; }
+  @keyframes pulse { 50% { opacity: .35; } }
+  @media (prefers-reduced-motion: reduce) { .live::before { animation: none; } }
+  button { font: inherit; font-size: 13px; color: var(--ink); background: var(--surface); border: 1px solid var(--line2);
+           border-radius: 8px; padding: 6px 12px; cursor: pointer; transition: background .15s, border-color .15s; }
+  button:hover { background: var(--raised); border-color: var(--ink3); }
+  button.primary { width: 100%; padding: 9px 12px; color: #fff; border: 0; font-weight: 500;
+                   background: linear-gradient(90deg, var(--violet), var(--blue)); }
+  button.primary:hover { filter: brightness(1.08); }
+  .card { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 18px 20px;
+          box-shadow: 0 1px 2px rgba(0,0,0,.04); }
+  .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; }
+  .tile { position: relative; overflow: hidden; }
+  .tile::before { content: ""; position: absolute; inset: 0 0 auto 0; height: 2px; background: var(--hue);
+                  opacity: .9; }
+  .tile .label { color: var(--ink2); font-size: 13px; display: flex; align-items: center; gap: 8px; }
+  .tile .label::before { content: ""; width: 8px; height: 8px; border-radius: 3px; background: var(--hue); }
+  .tile .value { font-size: 28px; font-weight: 600; letter-spacing: -.02em; font-variant-numeric: tabular-nums; margin: 6px 0 2px; }
+  .tile .value small { font-size: 13px; font-weight: 400; color: var(--ink2); letter-spacing: 0; }
+  .tile .note { color: var(--ink2); font-size: 12.5px; min-height: 19px; }
+  .meter { height: 6px; border-radius: 999px; margin: 10px 0 8px; overflow: hidden;
+           background: color-mix(in srgb, var(--fill, var(--hue)) 16%, transparent); }
+  .meter > i { display: block; height: 100%; border-radius: 999px; transition: width .5s ease;
+               background: var(--fill, var(--hue)); }
+  .charts { display: grid; grid-template-columns: repeat(auto-fit, minmax(360px, 1fr)); gap: 12px; margin-top: 12px; }
   .chart { position: relative; }
-  .chart svg { display: block; width: 100%; height: 170px; }
-  .chart .axis { fill: var(--ink2); font-size: 11px; }
-  .tip { position: absolute; pointer-events: none; background: var(--ink); color: var(--surface);
-         padding: 4px 8px; border-radius: 6px; font-size: 12px; white-space: nowrap; display: none;
-         font-variant-numeric: tabular-nums; }
+  .chart svg { display: block; width: 100%; height: 180px; }
+  .chart .axis { fill: var(--ink3); font-size: 11px; font-family: var(--sans); font-variant-numeric: tabular-nums; }
+  .tip { position: absolute; pointer-events: none; background: var(--raised); color: var(--ink);
+         border: 1px solid var(--line2); padding: 5px 9px; border-radius: 8px; font-size: 12px; white-space: nowrap;
+         display: none; font-variant-numeric: tabular-nums; box-shadow: 0 6px 20px rgba(0,0,0,.25); }
+  .hint { color: var(--ink3); margin-top: 8px; font-size: 12.5px; }
   section { margin-top: 12px; }
+  section.card { padding: 18px 0 6px; }
+  section.card h2 { padding: 0 20px; }
   .scroll { overflow-x: auto; }
   table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
-  th { text-align: left; font-weight: 500; color: var(--ink2); font-size: 12.5px; padding: 6px 10px 6px 0;
-       border-bottom: 1px solid var(--axis); white-space: nowrap; }
-  td { padding: 7px 10px 7px 0; border-bottom: 1px solid var(--grid); white-space: nowrap; }
-  tr:last-child td { border-bottom: 0; }
+  th { text-align: left; font-weight: 500; color: var(--ink2); font-size: 12px; padding: 8px 12px;
+       background: var(--raised); border-block: 1px solid var(--line); white-space: nowrap; }
+  td { padding: 11px 12px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+  th:first-child, td:first-child { padding-left: 20px; }
+  th:last-child, td:last-child { padding-right: 20px; }
+  tbody tr:last-child td { border-bottom: 0; }
+  tbody tr { transition: background .12s; }
+  tbody tr:hover td { background: color-mix(in srgb, var(--raised) 70%, transparent); }
   td.num, th.num { text-align: right; }
-  td.id { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12.5px; }
-  .state { display: inline-flex; align-items: center; gap: 6px; }
-  .state::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--c, var(--idle)); }
-  .cellmeter { display: inline-block; width: 90px; vertical-align: middle; margin: 0 8px 0 0; }
-  .empty { color: var(--ink2); padding: 14px 0 4px; }
-  .banner { margin-bottom: 12px; padding: 9px 12px; border-radius: 8px; border: 1px solid var(--critical);
-            display: none; }
-  #login { max-width: 420px; margin: 12vh auto 0; }
-  #login input { width: 100%; font: inherit; padding: 8px 10px; margin: 10px 0; color: var(--ink);
-                 background: var(--plane); border: 1px solid var(--axis); border-radius: 6px; }
-  #login .err { color: var(--critical); min-height: 20px; }
-  /* --- habillage néon --- */
-  body { font-family: var(--mono); font-size: 13px; min-height: 100vh;
-         background:
-           radial-gradient(900px 420px at 12% -10%, rgba(0,229,255,.10), transparent 60%),
-           radial-gradient(800px 420px at 95% 0%, rgba(255,43,214,.09), transparent 60%),
-           linear-gradient(rgba(0,229,255,.035) 1px, transparent 1px) 0 0 / 100% 32px,
-           linear-gradient(90deg, rgba(0,229,255,.035) 1px, transparent 1px) 0 0 / 32px 100%,
-           var(--plane); }
-  body::after { content: ""; position: fixed; inset: 0; pointer-events: none; z-index: 9;
-                background: repeating-linear-gradient(0deg, rgba(0,0,0,.16) 0 1px, transparent 1px 3px); }
-  h1 { font-size: 17px; letter-spacing: .22em; text-transform: uppercase; color: var(--accent);
-       text-shadow: 0 0 10px rgba(0,229,255,.7), 2px 0 0 rgba(255,43,214,.55); }
-  h1::before { content: "// "; color: var(--hot); text-shadow: 0 0 8px rgba(255,43,214,.8); }
-  h2 { font-size: 12px; letter-spacing: .18em; text-transform: uppercase; color: var(--hot);
-       text-shadow: 0 0 8px rgba(255,43,214,.45); }
-  h2::before { content: "> "; color: var(--accent); }
-  .card { position: relative; border-radius: 0; border-color: var(--axis);
-          background: linear-gradient(180deg, rgba(14,22,40,.92), rgba(8,12,22,.92));
-          clip-path: polygon(0 0, calc(100% - 14px) 0, 100% 14px, 100% 100%, 14px 100%, 0 calc(100% - 14px));
-          box-shadow: inset 0 0 24px rgba(0,229,255,.05); }
-  .card::before { content: ""; position: absolute; left: 0; top: 0; width: 34px; height: 2px;
-                  background: var(--accent); box-shadow: 0 0 10px var(--accent); }
-  .card::after { content: ""; position: absolute; right: 0; bottom: 0; width: 34px; height: 2px;
-                 background: var(--hot); box-shadow: 0 0 10px var(--hot); }
-  .tile .label, th { text-transform: uppercase; letter-spacing: .12em; font-size: 11px; }
-  .tile .value { font-size: 28px; font-weight: 600; color: var(--ink);
-                 text-shadow: 0 0 12px rgba(0,229,255,.55); }
-  .meter { height: 5px; border-radius: 0; background: rgba(0,229,255,.10); }
-  .meter > i { border-radius: 0; box-shadow: 0 0 10px var(--fill, var(--accent)); }
-  .chart svg path { filter: drop-shadow(0 0 5px rgba(0,229,255,.75)); }
-  .tip { background: #000; color: var(--accent); border: 1px solid var(--accent); border-radius: 0;
-         box-shadow: 0 0 12px rgba(0,229,255,.4); }
-  button { border-radius: 0; background: transparent; color: var(--accent); border-color: var(--accent);
-           text-transform: uppercase; letter-spacing: .12em; font-size: 11px; }
-  button:hover { background: rgba(0,229,255,.12); border-color: var(--accent); box-shadow: 0 0 12px rgba(0,229,255,.45); }
-  tbody tr:hover td { background: rgba(0,229,255,.05); }
-  td.id { color: var(--accent); }
-  .cellmeter { width: 56px; }
-  .state::before { border-radius: 0; box-shadow: 0 0 8px var(--c, var(--idle)); }
-  .banner { border-radius: 0; color: var(--critical); box-shadow: 0 0 14px rgba(255,51,85,.35); }
-  #login input { border-radius: 0; background: #000; border-color: var(--axis); caret-color: var(--hot); }
-  #login input:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 12px rgba(0,229,255,.4); }
-  @media (prefers-reduced-motion: no-preference) {
-    h1 { animation: flick 6s infinite; }
-    @keyframes flick { 0%, 92%, 96%, 100% { opacity: 1; } 94% { opacity: .55; } }
-  }
+  td.id { font-family: var(--mono); font-size: 12.5px; }
+  .muted { color: var(--ink2); }
+  .state { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; padding: 2px 9px; border-radius: 999px;
+           color: var(--c, var(--idle)); background: color-mix(in srgb, var(--c, var(--idle)) 13%, transparent); }
+  .state::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--c, var(--idle)); }
+  .tag { font-size: 12px; padding: 2px 8px; border-radius: 6px; border: 1px solid var(--line2); color: var(--ink2); }
+  .tag.on { color: var(--teal); border-color: color-mix(in srgb, var(--teal) 40%, transparent);
+            background: color-mix(in srgb, var(--teal) 10%, transparent); }
+  .tag.admin { color: var(--violet); border-color: color-mix(in srgb, var(--violet) 40%, transparent);
+               background: color-mix(in srgb, var(--violet) 10%, transparent); }
+  .tag.off { color: var(--critical); border-color: color-mix(in srgb, var(--critical) 40%, transparent); }
+  .cellmeter { display: inline-block; width: 64px; vertical-align: middle; margin: 0 10px 0 0; --hue: var(--blue); }
+  .soon { color: var(--warning); }
+  .empty { color: var(--ink2); padding: 28px 20px 22px; text-align: center; }
+  .banner { margin-bottom: 14px; padding: 10px 14px; border-radius: 10px; display: none; font-size: 13px;
+            color: var(--critical); border: 1px solid color-mix(in srgb, var(--critical) 35%, transparent);
+            background: color-mix(in srgb, var(--critical) 8%, transparent); }
+  #login { max-width: 400px; margin: 16vh auto 0; padding: 28px; }
+  #login .logo { width: 34px; height: 34px; border-radius: 10px; margin-bottom: 16px; }
+  #login h1 { font-size: 18px; margin-bottom: 6px; }
+  #login p { margin: 0 0 16px; font-size: 13.5px; }
+  #login input { width: 100%; font: inherit; font-family: var(--mono); font-size: 13px; padding: 9px 12px; margin: 0 0 8px;
+                 color: var(--ink); background: var(--plane); border: 1px solid var(--line2); border-radius: 8px; outline: none; }
+  #login input:focus { border-color: var(--blue); box-shadow: 0 0 0 3px color-mix(in srgb, var(--blue) 22%, transparent); }
+  #login .err { color: var(--critical); min-height: 20px; font-size: 13px; margin-bottom: 8px; }
   [hidden] { display: none !important; }
 </style>
 </head>
 <body>
 <main>
   <div id="login" class="card" hidden>
+    <div class="logo"></div>
     <h1>Hangar · exploitation</h1>
     <p class="sub">Page réservée à l'administration. Colle une clé API admin : elle reste dans ce navigateur
       et n'est envoyée qu'à cette API.</p>
     <form id="loginForm">
       <input id="key" type="password" autocomplete="off" placeholder="mvm_…" aria-label="Clé API admin">
       <div class="err" id="loginErr"></div>
-      <button type="submit">Ouvrir le tableau de bord</button>
+      <button class="primary" type="submit">Ouvrir le tableau de bord</button>
     </form>
   </div>
 
   <div id="app" hidden>
     <header>
-      <h1>Hangar · exploitation</h1>
-      <span class="sub" id="status"></span>
+      <div class="logo"></div>
+      <h1>Hangar<span class="slash">/</span><span class="page">exploitation</span></h1>
       <span class="spacer"></span>
+      <div class="pills" id="status"></div>
       <button id="logout" type="button">Oublier la clé</button>
     </header>
     <div class="banner" id="banner"></div>
 
     <div class="tiles">
-      <div class="card tile"><div class="label">VM en cours</div>
+      <div class="card tile" style="--hue:var(--violet)"><div class="label">VM en cours</div>
         <div class="value" id="tVms"></div><div class="meter"><i id="mVms"></i></div><div class="note" id="nVms"></div></div>
-      <div class="card tile"><div class="label">RAM du serveur utilisée</div>
+      <div class="card tile" style="--hue:var(--blue)"><div class="label">RAM du serveur utilisée</div>
         <div class="value" id="tRam"></div><div class="meter"><i id="mRam"></i></div><div class="note" id="nRam"></div></div>
-      <div class="card tile"><div class="label">RAM réellement prise par les VM</div>
+      <div class="card tile" style="--hue:var(--teal)"><div class="label">RAM prise par les VM</div>
         <div class="value" id="tRss"></div><div class="meter"><i id="mRss"></i></div><div class="note" id="nRss"></div></div>
-      <div class="card tile"><div class="label">CPU du serveur</div>
+      <div class="card tile" style="--hue:var(--pink)"><div class="label">CPU du serveur</div>
         <div class="value" id="tCpu"></div><div class="meter"><i id="mCpu"></i></div><div class="note" id="nCpu"></div></div>
-      <div class="card tile"><div class="label">Disque</div>
+      <div class="card tile" style="--hue:var(--amber)"><div class="label">Disque</div>
         <div class="value" id="tDisk"></div><div class="meter"><i id="mDisk"></i></div><div class="note" id="nDisk"></div></div>
     </div>
 
@@ -149,12 +160,12 @@
       <div class="card"><h2>RAM du serveur utilisée (Go)</h2><div class="chart" id="cRam"></div></div>
       <div class="card"><h2>CPU du serveur (%)</h2><div class="chart" id="cCpu"></div></div>
     </div>
-    <div class="sub" style="margin-top:6px;font-size:12.5px">Historique depuis l'ouverture de cette page (30 dernières minutes au plus).</div>
+    <div class="hint">Historique depuis l'ouverture de cette page (30 dernières minutes au plus).</div>
 
     <section class="card"><h2>Micro VM</h2><div class="scroll"><table>
-      <thead><tr><th>VM</th><th>Client</th><th>État</th><th>RAM réelle / allouée</th><th class="num">CPU</th>
+      <thead><tr><th>VM</th><th>Client</th><th>État</th><th>RAM réelle / allouée (Mo)</th><th class="num" title="100 % = un cœur entier">CPU</th>
         <th class="num">vCPU</th><th>Internet</th><th class="num">Âge</th><th class="num">Inactive depuis</th>
-        <th class="num">Fin au plus tard dans</th></tr></thead>
+        <th class="num">Détruite dans</th></tr></thead>
       <tbody id="vmRows"></tbody></table></div><div class="empty" id="vmEmpty" hidden>Aucune VM en cours.</div></section>
 
     <section class="card"><h2>Clients</h2><div class="scroll"><table>
@@ -188,16 +199,18 @@ function el(tag, props = {}, ...kids) {
   return e;
 }
 // La couleur de remplissage porte la gravité ; la piste est la même teinte, plus claire.
-function severity(pct) { return pct >= 90 ? "var(--critical)" : pct >= 75 ? "var(--warning)" : "var(--accent)"; }
+// La jauge garde la couleur de sa tuile ; elle passe en orange puis en rouge quand la ressource se remplit.
+function severity(pct) { return pct >= 90 ? "var(--critical)" : pct >= 75 ? "var(--warning)" : null; }
 function meter(node, pct, graded = true) {
   pct = Math.max(0, Math.min(100, pct || 0));
   node.style.width = pct + "%";
-  node.parentElement.style.setProperty("--fill", graded ? severity(pct) : "var(--accent)");
+  const sev = graded ? severity(pct) : null;
+  if (sev) node.parentElement.style.setProperty("--fill", sev); else node.parentElement.style.removeProperty("--fill");
 }
 function value(node, main, unit) { node.replaceChildren(main, el("small", { textContent: unit ? " " + unit : "" })); }
 
 const STATES = { running: ["En marche", "var(--good)"], paused: ["En pause", "var(--warning)"],
-                 hibernated: ["Hibernée", "var(--idle)"], booting: ["Démarrage", "var(--accent)"] };
+                 hibernated: ["Hibernée", "var(--violet)"], booting: ["Démarrage", "var(--blue)"] };
 
 function render(d) {
   const h = d.host, now = d.time;
@@ -234,8 +247,8 @@ function render(d) {
 
   hist.push({ t: now, ramGb: gb(used), cpuPct });
   if (hist.length > HISTORY) hist.shift();
-  chart($("cRam"), hist.map(p => [p.t, p.ramGb]), gb(h.mem_total_mib) || 1, v => nf(v, 1) + " Go");
-  chart($("cCpu"), hist.map(p => [p.t, p.cpuPct]), 100, v => nf(v, 0) + " %");
+  chart($("cRam"), hist.map(p => [p.t, p.ramGb]), gb(h.mem_total_mib) || 1, v => nf(v, 1) + " Go", "var(--blue)", "gRam");
+  chart($("cCpu"), hist.map(p => [p.t, p.cpuPct]), 100, v => nf(v, 0) + " %", "var(--pink)", "gCpu");
 
   // Table des VM
   const dtSec = prev ? now - prev.time : 0, nextCpu = {};
@@ -243,12 +256,11 @@ function render(d) {
     nextCpu[v.id] = v.cpu_usec;
     let cpu = "–";
     if (dtSec > 0 && v.cpu_usec != null && prevCpu[v.id] != null && v.cpu_usec >= prevCpu[v.id])
-      cpu = nf(100 * (v.cpu_usec - prevCpu[v.id]) / 1e6 / dtSec, 0) + " % d'un cœur";
+      cpu = nf(100 * (v.cpu_usec - prevCpu[v.id]) / 1e6 / dtSec, 0) + " %";
     const [label, color] = STATES[v.state] || [v.state, "var(--idle)"];
     const pct = v.state === "hibernated" ? 0 : 100 * (v.rss_mib || 0) / v.mem_mib;
     const bar = el("span", { className: "meter cellmeter" }, el("i", { style: "width:" + Math.min(100, pct) + "%" }));
-    const ram = v.state === "hibernated" ? "0 (sur disque) / " + nf(v.mem_mib) + " Mo"
-                                         : nf(v.rss_mib) + " / " + nf(v.mem_mib) + " Mo";
+    const ram = v.state === "hibernated" ? "sur disque / " + nf(v.mem_mib) : nf(v.rss_mib) + " / " + nf(v.mem_mib);
     return el("tr", {},
       el("td", { className: "id", textContent: v.id }),
       el("td", { textContent: v.client }),
@@ -256,10 +268,11 @@ function render(d) {
       el("td", {}, bar, ram),
       el("td", { className: "num", textContent: cpu }),
       el("td", { className: "num", textContent: nf(v.vcpus, Number.isInteger(v.vcpus) ? 0 : 1) }),
-      el("td", { textContent: v.internet ? "Ouvert" : "Coupé" }),
+      el("td", {}, el("span", { className: "tag" + (v.internet ? " on" : ""), textContent: v.internet ? "Ouvert" : "Coupé" })),
       el("td", { className: "num", textContent: dur(now - v.created) }),
       el("td", { className: "num", textContent: dur(now - v.last_active) }),
-      el("td", { className: "num", textContent: dur(d.limits.lifetime_s - (now - v.created)) }));
+      (() => { const left = v.expires != null ? v.expires - now : d.limits.lifetime_s - (now - v.created);
+               return el("td", { className: "num" + (left < 300 ? " soon" : ""), textContent: dur(left) }); })());
   });
   $("vmRows").replaceChildren(...rows);
   $("vmEmpty").hidden = rows.length > 0;
@@ -267,24 +280,28 @@ function render(d) {
 
   $("clientRows").replaceChildren(...d.clients.map(c => el("tr", {},
     el("td", { textContent: c.name }),
-    el("td", { textContent: c.email || "—" }),
+    el("td", { className: "muted", textContent: c.email || "—" }),
     el("td", { textContent: c.created ? new Date(c.created * 1000).toLocaleString("fr-FR", { dateStyle: "short", timeStyle: "short" }) : "—" }),
-    el("td", { textContent: c.revoked ? "Révoqué" : c.admin ? "Admin" : "Client" }),
+    el("td", {}, el("span", { className: "tag" + (c.revoked ? " off" : c.admin ? " admin" : ""),
+                              textContent: c.revoked ? "Révoqué" : c.admin ? "Admin" : "Client" })),
     el("td", { textContent: c.vms + " / " + (c.max_vms == null ? "sans quota" : c.max_vms) }),
     el("td", { className: "num", textContent: nf(c.sessions) }),
     el("td", { className: "num", textContent: nf(c.vm_hours, 2) }),
     el("td", { className: "num", textContent: nf(c.gb_hours, 2) }))));
 
-  $("status").textContent = "API en marche depuis " + dur(d.uptime_s) +
-    " · jailer " + (d.jailer ? "actif" : "inactif") + " · ZDR " + (d.zdr ? "actif" : "inactif") +
-    " · mis à jour à " + new Date(now * 1000).toLocaleTimeString("fr-FR");
+  const pill = (text, color, cls = "") => el("span", { className: "pill " + cls, style: "--c:" + color, textContent: text });
+  $("status").replaceChildren(
+    pill("En ligne depuis " + dur(d.uptime_s), "var(--good)", "live"),
+    pill("Jailer " + (d.jailer ? "actif" : "inactif"), d.jailer ? "var(--teal)" : "var(--warning)"),
+    pill("ZDR " + (d.zdr ? "actif" : "inactif"), d.zdr ? "var(--violet)" : "var(--warning)"),
+    pill(new Date(now * 1000).toLocaleTimeString("fr-FR"), "var(--ink3)"));
   prev = d;
 }
 
 // Courbe à une série : ligne de 2 px, grille discrète, réticule et info-bulle au survol.
-function chart(box, pts, max, fmt) {
+function chart(box, pts, max, fmt, color, gid) {
   pts = pts.filter(p => p[1] != null);
-  const W = box.clientWidth || 400, H = 170, L = 62, R = 10, T = 8, B = 22;
+  const W = box.clientWidth || 400, H = 180, L = 62, R = 10, T = 8, B = 22;
   const NS = "http://www.w3.org/2000/svg";
   const s = (tag, attrs) => { const e = document.createElementNS(NS, tag);
     for (const k in attrs) e.setAttribute(k, attrs[k]); return e; };
@@ -293,7 +310,7 @@ function chart(box, pts, max, fmt) {
   const x = t => L + (W - L - R) * (t - t0) / (t1 - t0), y = v => T + (H - T - B) * (1 - v / max);
   for (const f of [0, 0.5, 1]) {
     svg.append(s("line", { x1: L, x2: W - R, y1: y(max * f), y2: y(max * f),
-                           stroke: f ? "var(--grid)" : "var(--axis)", "stroke-width": 1 }));
+                           stroke: "var(--line)", "stroke-width": 1, "stroke-dasharray": f ? "3 4" : "" }));
     const lab = s("text", { x: L - 6, y: y(max * f) + 4, "text-anchor": "end", class: "axis" });
     lab.textContent = fmt(max * f); svg.append(lab);
   }
@@ -301,12 +318,18 @@ function chart(box, pts, max, fmt) {
     const a = s("text", { x: L, y: H - 5, class: "axis" }), b = s("text", { x: W - R, y: H - 5, "text-anchor": "end", class: "axis" });
     a.textContent = new Date(t0 * 1000).toLocaleTimeString("fr-FR"); b.textContent = "maintenant";
     svg.append(a, b);
-    svg.append(s("path", { d: pts.map((p, i) => (i ? "L" : "M") + x(p[0]).toFixed(1) + " " + y(Math.min(p[1], max)).toFixed(1)).join(" "),
-                           fill: "none", stroke: "var(--accent)", "stroke-width": 2,
+    const line = pts.map((p, i) => (i ? "L" : "M") + x(p[0]).toFixed(1) + " " + y(Math.min(p[1], max)).toFixed(1)).join(" ");
+    const defs = s("defs", {}), g = s("linearGradient", { id: gid, x1: 0, y1: 0, x2: 0, y2: 1 });
+    g.append(s("stop", { offset: "0%", "stop-color": color, "stop-opacity": .28 }),
+             s("stop", { offset: "100%", "stop-color": color, "stop-opacity": 0 }));
+    defs.append(g); svg.append(defs);
+    svg.append(s("path", { d: line + ` L${x(pts[pts.length - 1][0]).toFixed(1)} ${y(0)} L${x(pts[0][0]).toFixed(1)} ${y(0)} Z`,
+                           fill: `url(#${gid})`, stroke: "none" }));
+    svg.append(s("path", { d: line, fill: "none", stroke: color, "stroke-width": 2,
                            "stroke-linejoin": "round", "stroke-linecap": "round" }));
   }
-  const cross = s("line", { y1: T, y2: H - B, stroke: "var(--axis)", "stroke-width": 1, visibility: "hidden" });
-  const dot = s("circle", { r: 4, fill: "var(--accent)", stroke: "var(--surface)", "stroke-width": 2, visibility: "hidden" });
+  const cross = s("line", { y1: T, y2: H - B, stroke: "var(--line2)", "stroke-width": 1, visibility: "hidden" });
+  const dot = s("circle", { r: 4.5, fill: color, stroke: "var(--surface)", "stroke-width": 2, visibility: "hidden" });
   svg.append(cross, dot);
   let tip = box.querySelector(".tip");
   if (!tip) { tip = el("div", { className: "tip" }); }
