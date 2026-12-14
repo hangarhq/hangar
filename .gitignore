@@ -1,0 +1,10 @@
+__pycache__/
+*.pyc
+.venv/
+*.sqlite
+*.ext4
+vmlinux
+*.snap
+*.mem
+demo/env.local.sh
+demo/hangar-demo.mp4
