@@ -159,7 +159,7 @@ def test_admin_stats_is_admin_only_and_has_no_vm_content(server, host, monkeypat
     assert {c["name"]: c["vms"] for c in d["clients"]} == {"ops": 0, "test": 1}
     assert all(c["email"] is None and c["created"] for c in d["clients"])
     con = api.db()                                                       # client venu de l'inscription libre
-    con.execute("INSERT INTO signups VALUES ('h', 'a@example.org', 'en', 1, 2, 'test')")
+    con.execute("INSERT INTO signups (token_sha256, email, lang, created, used, client) VALUES ('h', 'a@example.org', 'en', 1, 2, 'test')")
     con.commit(); con.close()
     emails = {c["name"]: c["email"] for c in call(server, "GET", "/admin/stats", token=admin)[1]["clients"]}
     assert emails == {"ops": None, "test": "a@example.org"}

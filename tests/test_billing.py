@@ -80,7 +80,7 @@ def test_checkout_is_closed_without_stripe_settings(server, free_key):
 
 def test_checkout_returns_a_stripe_url_for_the_key_owner(server, stripe, free_key):
     con = api.db()
-    con.execute("INSERT INTO signups VALUES ('h', 'a@example.org', 'en', 1, 2, ?)", (FREE,))
+    con.execute("INSERT INTO signups (token_sha256, email, lang, created, used, client) VALUES ('h', 'a@example.org', 'en', 1, 2, ?)", (FREE,))
     con.commit(); con.close()
     s, out, h = post(server, "/billing/checkout", {"packs": 2},
                      {"Authorization": f"Bearer {free_key}", "Origin": "https://usehangar.ai"})

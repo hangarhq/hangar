@@ -1,0 +1,23 @@
+# Publie @gethangar/mcp sur npm, lancé à la main depuis l'onglet Actions de GitHub.
+# Authentification par « trusted publishing » (OIDC) : aucun jeton npm stocké dans le dépôt.
+name: Publish MCP
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+  id-token: write
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: npm/hangar-mcp
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          registry-url: https://registry.npmjs.org
+      - run: npm install -g npm@latest
+      - run: node --check index.js && node index.js --version
+      - run: npm publish --access public --provenance

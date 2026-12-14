@@ -48,6 +48,9 @@ Inscription en libre-service (sans clé ; fermée tant que SIGNUP_OPEN=1 et SMTP
   GET    /signup              {"open": true|false}
   POST   /signup              {"email":"...","lang":"fr"}  -> envoie un lien de confirmation valable 1 h
   POST   /signup/confirm      {"token":"..."}              -> crée le client et renvoie sa clé, une seule fois
+  Inscription par un agent : POST /signup {"email":"...","agent":true} -> {"poll_token":...} ; l'humain clique
+  sur le lien du mail (la page dit que la clé part à l'agent), et l'agent interroge
+  POST   /signup/poll         {"poll_token":"..."}         -> 202 {"status":"pending"} puis 200 {"status":"ready","key":...}
 
 Isolation par le jailer Firecracker (MICROVM_JAILER=1) : chaque VM tourne dans un chroot
 (JAILER_CHROOT_BASE/firecracker/<id>/root), sous un uid/gid dédié (JAILER_UID_BASE + slot réseau),
@@ -229,6 +232,10 @@ def db():
                 " PRIMARY KEY (client, month, model))")
     con.execute("CREATE TABLE IF NOT EXISTS dpa (client TEXT NOT NULL, version TEXT NOT NULL, accepted REAL NOT NULL,"
                 " company TEXT NOT NULL, signer TEXT NOT NULL, title TEXT, PRIMARY KEY (client, version))")
+    have = {r[1] for r in con.execute("PRAGMA table_info(signups)")}
+    for col in ("poll_sha256 TEXT", "confirmed REAL"):
+        if col.split()[0] not in have:
+            con.execute(f"ALTER TABLE signups ADD COLUMN {col}")
     have = {r[1] for r in con.execute("PRAGMA table_info(waitlist)")}
     for col in ("company TEXT", "plan TEXT", "usecase TEXT", "lang TEXT", "invited REAL", "client TEXT"):
         if col.split()[0] not in have:
@@ -387,6 +394,7 @@ SIGNUP_HOURS_MONTH = float(os.environ.get("SIGNUP_HOURS_MONTH", 20))   # heures 
 SIGNUP_TOKEN_TTL_S = 3600
 SIGNUP_LINKS_PER_EMAIL_HOUR = 3
 SIGNUP_CONFIRMS_PER_IP_HOUR = 30
+SIGNUP_POLLS_PER_IP_HOUR = 1200          # un agent qui interroge toutes les 3 s pendant une heure
 SIGNUP_PREFIX = "free-"
 SITE_URL = os.environ.get("SITE_URL", "https://usehangar.ai").rstrip("/")
 SMTP_HOST = os.environ.get("SMTP_HOST", "")
@@ -464,13 +472,18 @@ def _free_clients(con):
                        (SIGNUP_PREFIX + "%",)).fetchone()[0]
 
 
-def request_signup(email_addr, lang=""):
-    """Envoie le lien de confirmation. La réponse est la même que l'adresse ait déjà un compte ou non."""
+def request_signup(email_addr, lang="", agent=False):
+    """Envoie le lien de confirmation. La réponse est la même que l'adresse ait déjà un compte ou non.
+
+    agent=True : inscription menée par un agent. Il reçoit un poll_token et interroge /signup/poll ;
+    quand l'humain clique sur le lien du mail, la clé est remise à l'agent (une seule fois), pas au navigateur.
+    Le poll_token est renvoyé dans tous les cas, même quand aucun lien n'est envoyé : il ne révèle rien."""
     if not signup_open():
         raise ApiError(503, "sign-ups are closed")
     email_addr = _check_email(email_addr)
     lang = "fr" if lang == "fr" else "en"
     now = time.time()
+    poll = _new_poll_token(now) if agent else None
     with db() as con:
         con.execute("DELETE FROM signups WHERE client IS NULL AND created < ?", (now - 24 * 3600,))
         if _email_client(con, email_addr):
@@ -482,15 +495,45 @@ def request_signup(email_addr, lang=""):
             recent = con.execute("SELECT COUNT(*) FROM signups WHERE email = ? AND created > ?",
                                  (email_addr, now - 3600)).fetchone()[0]
             if recent >= SIGNUP_LINKS_PER_EMAIL_HOUR:
-                return                          # déjà envoyé : même réponse, pas de nouveau mail
+                return poll                     # déjà envoyé : même réponse, pas de nouveau mail
             token = secrets.token_urlsafe(32)
-            con.execute("INSERT INTO signups (token_sha256, email, lang, created) VALUES (?,?,?,?)",
-                        (_hash_key(token), email_addr, lang, now))
+            con.execute("INSERT INTO signups (token_sha256, email, lang, created, poll_sha256) VALUES (?,?,?,?,?)",
+                        (_hash_key(token), email_addr, lang, now, _hash_key(poll) if poll else None))
             subject, text, title, body, button, note = SIGNUP_MAIL
             # Jeton dans le fragment : il n'atteint ni le serveur du site ni ses journaux.
             link = f"{SITE_URL}{'/fr' if lang == 'fr' else ''}/key#t={token}"
             text = text.format(link=link)
     send_mail(email_addr, subject, text, mail_html(title, body, button, link, note))
+    return poll
+
+
+def _new_poll_token(now):
+    """Jeton d'interrogation : l'heure d'émission en clair (pour expirer même sans ligne en base), puis l'aléa."""
+    return f"p{int(now):x}_{secrets.token_urlsafe(32)}"
+
+
+def _poll_token_age(poll, now):
+    try:
+        age = now - int(poll[1:poll.index("_")], 16)
+    except ValueError:
+        return float("inf")
+    return age if age >= -60 else float("inf")         # date dans le futur : jeton forgé
+
+
+def _create_free_client(con, email_addr):
+    """Crée le compte gratuit d'un e-mail confirmé. À appeler dans une transaction BEGIN IMMEDIATE."""
+    if _free_clients(con) >= SIGNUP_MAX_CLIENTS:
+        raise ApiError(503, "no free slot right now")
+    slug = "".join(c if c.isalnum() or c in "-_." else "-" for c in email_addr)[:40]
+    name = f"{SIGNUP_PREFIX}{slug}-{secrets.token_hex(3)}"
+    key = _new_key()
+    con.execute("INSERT INTO clients VALUES (?,?,?,?,?,NULL)", (name, _hash_key(key), SIGNUP_MAX_VMS, 0, clock()))
+    return name, key
+
+
+def _free_limits():
+    return {"max_vms": SIGNUP_MAX_VMS, "lifetime_s": MAX_LIFETIME_S, "internet": SIGNUP_INTERNET,
+            "max_mem_mib": SIGNUP_MAX_MEM_MIB, "hours_month": SIGNUP_HOURS_MONTH}
 
 
 def confirm_signup(token):
@@ -504,21 +547,52 @@ def confirm_signup(token):
     try:
         with con:       # une transaction : deux clics simultanés ne créent pas deux comptes
             con.execute("BEGIN IMMEDIATE")
-            row = con.execute("SELECT email FROM signups WHERE token_sha256 = ? AND used IS NULL AND created > ?",
-                              (h, now - SIGNUP_TOKEN_TTL_S)).fetchone()
+            row = con.execute("SELECT email, poll_sha256 FROM signups WHERE token_sha256 = ? AND used IS NULL"
+                              " AND confirmed IS NULL AND created > ?", (h, now - SIGNUP_TOKEN_TTL_S)).fetchone()
             if row is None or _email_client(con, row[0]):
                 raise ApiError(400, "invalid or expired link")
-            if _free_clients(con) >= SIGNUP_MAX_CLIENTS:
-                raise ApiError(503, "no free slot right now")
-            slug = "".join(c if c.isalnum() or c in "-_." else "-" for c in row[0])[:40]
-            name = f"{SIGNUP_PREFIX}{slug}-{secrets.token_hex(3)}"
-            key = _new_key()
-            con.execute("INSERT INTO clients VALUES (?,?,?,?,?,NULL)", (name, _hash_key(key), SIGNUP_MAX_VMS, 0, clock()))
+            if row[1]:      # inscription lancée par un agent : la clé lui sera remise, pas au navigateur
+                if _free_clients(con) >= SIGNUP_MAX_CLIENTS:
+                    raise ApiError(503, "no free slot right now")
+                con.execute("UPDATE signups SET confirmed = ? WHERE token_sha256 = ?", (now, h))
+                return {"agent": True, **_free_limits()}
+            name, key = _create_free_client(con, row[0])
             con.execute("UPDATE signups SET used = ?, client = ? WHERE token_sha256 = ?", (now, name, h))
     finally:
         con.close()
-    return {"key": key, "max_vms": SIGNUP_MAX_VMS, "lifetime_s": MAX_LIFETIME_S, "internet": SIGNUP_INTERNET,
-            "max_mem_mib": SIGNUP_MAX_MEM_MIB, "hours_month": SIGNUP_HOURS_MONTH}
+    return {"key": key, **_free_limits()}
+
+
+def poll_signup(poll):
+    """Interrogé par l'agent : 202 tant que l'humain n'a pas cliqué, puis la clé, une seule fois."""
+    if not signup_open():
+        raise ApiError(503, "sign-ups are closed")
+    if not isinstance(poll, str) or not 20 <= len(poll) <= 100:
+        raise ApiError(400, "invalid poll_token")
+    now, h = time.time(), _hash_key(poll)
+    con = db()
+    try:
+        with con:
+            con.execute("BEGIN IMMEDIATE")
+            row = con.execute("SELECT token_sha256, email, confirmed, used FROM signups WHERE poll_sha256 = ?"
+                              " AND created > ?", (h, now - 2 * SIGNUP_TOKEN_TTL_S)).fetchone()
+            if row is None:
+                # Aucun lien derrière ce jeton (adresse déjà inscrite, limite de mails atteinte, robot) : il reste
+                # « pending » jusqu'à son expiration, comme un vrai, pour ne rien révéler de l'adresse.
+                if _poll_token_age(poll, now) < 2 * SIGNUP_TOKEN_TTL_S:
+                    return {"status": "pending"}
+                raise ApiError(410, "expired: ask for a new link")
+            if row[3]:
+                raise ApiError(410, "already delivered")
+            if not row[2]:
+                return {"status": "pending"}
+            if _email_client(con, row[1]):
+                raise ApiError(410, "already delivered")
+            name, key = _create_free_client(con, row[1])
+            con.execute("UPDATE signups SET used = ?, client = ? WHERE token_sha256 = ?", (now, name, row[0]))
+    finally:
+        con.close()
+    return {"status": "ready", "key": key, **_free_limits()}
 
 
 # ---------- Clients et clés API ----------
@@ -1865,11 +1939,24 @@ class Handler(BaseHTTPRequestHandler):
                 if not waitlist_allowed(ip, "confirm:", SIGNUP_CONFIRMS_PER_IP_HOUR):
                     raise ApiError(429, "too many requests, try again later")
                 return self._send(200, confirm_signup(b.get("token")), cors)
+            if path == "/signup/poll":
+                if not waitlist_allowed(ip, "poll:", SIGNUP_POLLS_PER_IP_HOUR):
+                    raise ApiError(429, "too many requests, slow down")
+                out = poll_signup(b.get("poll_token"))
+                return self._send(200 if out["status"] == "ready" else 202, out, cors)
             if not waitlist_allowed(ip):
                 raise ApiError(429, "too many requests, try again later")
+            agent = b.get("agent") is True
             if not b.get("website"):          # champ piège invisible : seuls les robots le remplissent
-                request_signup(b.get("email"), b.get("lang"))
-            return self._send(200, {"ok": True}, cors)
+                poll = request_signup(b.get("email"), b.get("lang"), agent)
+            else:
+                poll = _new_poll_token(time.time()) if agent else None
+            if not agent:
+                return self._send(200, {"ok": True}, cors)
+            return self._send(200, {"ok": True, "poll_token": poll, "poll_url": "/signup/poll", "poll_interval_s": 3,
+                                    "expires_in_s": 2 * SIGNUP_TOKEN_TTL_S,
+                                    "next": "Ask the human to open the link we just emailed them, then POST "
+                                            "{\"poll_token\": ...} to /signup/poll until status is \"ready\"."}, cors)
         except ApiError as e:
             return self._send(e.status, {"error": str(e)}, cors)
         except Exception as e:  # noqa: BLE001
@@ -2019,7 +2106,7 @@ class Handler(BaseHTTPRequestHandler):
         path = self.path.split("?", 1)[0].rstrip("/")
         if path == "/waitlist":
             return self._waitlist(method)
-        if path in ("/signup", "/signup/confirm"):
+        if path in ("/signup", "/signup/confirm", "/signup/poll"):
             return self._signup(method, path)
         if path == "/stripe/webhook" and method == "POST":
             return self._stripe_webhook()

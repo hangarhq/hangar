@@ -163,3 +163,49 @@ def test_free_hours_reset_each_month(server, mails):
     with api.db() as con:                                                     # 30 h le mois dernier : ne comptent plus
         con.execute("INSERT INTO usage VALUES ('old', ?, 1024, 1, ?, ?, ?)", (name, 0, api.month_start(api.clock()) - 10, 30 * 3600))
     assert call(server, "POST", "/vms", {}, token=key)[0] == 201
+
+
+# ---------- inscription menée par un agent : poll_token, puis la clé après le clic de l'humain ----------
+def poll(server, token):
+    return req(server, "POST", "/signup/poll", {"poll_token": token}, origin="")
+
+
+def test_agent_signup_delivers_key_to_the_agent_once(server, mails):
+    status, out, _ = req(server, "POST", "/signup", {"email": "ada@example.org", "agent": True}, origin="")
+    assert status == 200 and out["ok"] and out["poll_url"] == "/signup/poll"
+    pt = out["poll_token"]
+    assert poll(server, pt)[:2] == (202, {"status": "pending"})
+    s, page, _ = req(server, "POST", "/signup/confirm", {"token": token_of(mails[0])})
+    assert s == 200 and page["agent"] is True and "key" not in page          # le navigateur ne voit pas la clé
+    assert req(server, "POST", "/signup/confirm", {"token": token_of(mails[0])})[0] == 400
+    s, got, _ = poll(server, pt)
+    assert s == 200 and got["status"] == "ready" and got["key"].startswith("mvm_") and got["max_vms"] == 1
+    assert call(server, "GET", "/me", token=got["key"])[0] == 200
+    assert poll(server, pt)[0] == 410                                          # une seule fois
+    with api.db() as con:
+        dump = json.dumps(con.execute("SELECT * FROM signups").fetchall())
+    assert pt not in dump and got["key"] not in dump
+
+
+def test_agent_signup_reveals_nothing_about_existing_accounts(server, mails):
+    req(server, "POST", "/signup", {"email": "eve@example.org"})
+    req(server, "POST", "/signup/confirm", {"token": token_of(mails[0])})
+    s, out, _ = req(server, "POST", "/signup", {"email": "eve@example.org", "agent": True}, origin="")
+    assert s == 200 and out["poll_token"]
+    assert poll(server, out["poll_token"])[:2] == (202, {"status": "pending"})   # comme un vrai, jusqu'à expiration
+    s, bot, _ = req(server, "POST", "/signup", {"email": "x@example.org", "agent": True, "website": "x"}, origin="")
+    assert poll(server, bot["poll_token"])[:2] == (202, {"status": "pending"})
+
+
+def test_agent_poll_tokens_expire_and_reject_garbage(server, mails, monkeypatch):
+    req(server, "POST", "/signup", {"email": "old@example.org", "agent": True}, origin="")
+    assert poll(server, "short")[0] == 400
+    assert poll(server, "p" + "f" * 12 + "_" + "a" * 43)[0] == 410               # date dans le futur : forgé
+    assert poll(server, "zz_" + "a" * 43)[0] == 410
+    later = api.time.time() + 3 * api.SIGNUP_TOKEN_TTL_S
+    monkeypatch.setattr(api.time, "time", lambda: later)
+    assert poll(server, api._new_poll_token(later - 3 * api.SIGNUP_TOKEN_TTL_S))[0] == 410
+
+
+def test_website_signup_is_unchanged(server, mails):
+    assert req(server, "POST", "/signup", {"email": "web@example.org"})[1] == {"ok": True}

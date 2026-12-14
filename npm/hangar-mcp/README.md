@@ -2,7 +2,11 @@
 
 Disposable Linux microVMs, hosted in Europe 🇪🇺 (servers in France), for your coding agent. The agent runs its code there instead of on your machine: each VM is isolated, ready in about 3 seconds, and nothing is kept once it is destroyed (zero data retention).
 
-You need a Hangar API key (`mvm_...`).
+You need a Hangar API key (`mvm_...`). No key yet? Install it without one and ask your agent to sign you up: it calls the `signup` tool with your email, you click the link Hangar sends, and the key comes straight back to the agent.
+
+```bash
+claude mcp add hangar -- npx -y @gethangar/mcp
+```
 
 ## Guided setup
 
@@ -50,6 +54,8 @@ Ask your agent, for example:
 
 | Tool | What it does |
 | --- | --- |
+| `signup` | Gets a free API key: you give your email, click the link, and the key comes back to the agent. Only needed without `HANGAR_API_KEY`. |
+| `upgrade` | Returns a Stripe link for the paid plan (you pay in your browser), or with `check: true` reads the current plan. |
 | `create_vm` | Creates an Ubuntu 24.04 VM (root, Python 3 with pip, git, curl, Docker with Compose, 8 GB disk). Options: `mem_mib` (128 to 8192, default 1024), `vcpus` (0.5 to 4, default 0.5), `internet` (default `false`). |
 | `run_command` | Runs a shell command and returns `exit_code`, `stdout`, `stderr`. |
 | `write_file` | Writes a text file in the VM (up to about 500 KB). |
@@ -72,7 +78,7 @@ Ask your agent, for example:
 
 | Variable | Role |
 | --- | --- |
-| `HANGAR_API_KEY` | Your API key (required). |
+| `HANGAR_API_KEY` | Your API key. Without it, only `signup` works until the agent has signed you up. |
 | `HANGAR_URL` | API address, if you host Hangar yourself. Default: `https://api.usehangar.ai`. |
 | `HANGAR_TOOLS` | Comma-separated list of the tools to expose, for example `create_vm,run_command,destroy_vm`. Default: all. |
 | `HANGAR_DEFAULT_MEM_MIB` | Memory of a new VM when the agent does not say. Default: `1024`. |

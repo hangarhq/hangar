@@ -1,6 +1,6 @@
 {
   "name": "@gethangar/mcp",
-  "version": "0.3.0",
+  "version": "0.4.1",
   "description": "Hangar MCP server: Linux microVMs hosted in France for coding agents (Claude Code, Cursor, Le Chat). Zero data retention.",
   "type": "module",
   "bin": {
