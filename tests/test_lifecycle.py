@@ -250,3 +250,31 @@ def test_fc_call_raises_on_error_status(host):
     vm = api.create_vm()
     with pytest.raises(RuntimeError, match="400"):
         api.fc_call(api.VMS[vm["id"]], "PUT", "/inconnu", {})
+
+
+# ---------- a command that fails on the network in a VM without internet: the response says why ----------
+
+def test_exec_explains_network_errors_when_the_vm_has_no_internet(host):
+    vm = api.create_vm()
+    host.ssh_result = (6, "", "curl: (6) Could not resolve host: pypi.org")
+    r = api.exec_vm(vm["id"], "curl https://pypi.org")
+    assert r["exit_code"] == 6 and "no internet access" in r["hint"] and "set_internet" in r["hint"]
+    host.ssh_result = (1, "", "ZeroDivisionError: division by zero")        # other failure: no hint
+    assert "hint" not in api.exec_vm(vm["id"], "python3 x.py")
+    host.ssh_result = (0, "Could not resolve host", "")                     # success: no hint
+    assert "hint" not in api.exec_vm(vm["id"], "grep host notes.txt")
+
+
+def test_exec_gives_no_network_hint_when_internet_is_on(host):
+    vm = api.create_vm(internet=True)
+    host.ssh_result = (6, "", "curl: (6) Could not resolve host: nope.invalid")
+    assert "hint" not in api.exec_vm(vm["id"], "curl https://nope.invalid")
+
+
+def test_network_hint_on_the_free_plan_points_to_pro(host, monkeypatch):
+    monkeypatch.setattr(api, "SIGNUP_INTERNET", False)
+    api.add_client("free-a-example.org-abc123", max_vms=1)
+    vm = api.create_vm(client="free-a-example.org-abc123")
+    host.ssh_result = (1, "", "pip: Temporary failure in name resolution")
+    hint = api.exec_vm(vm["id"], "pip install requests")["hint"]
+    assert "not included in the free plan" in hint and "/billing" in hint

@@ -345,8 +345,7 @@ function render(d) {
   $("vmEmpty").hidden = rows.length > 0;
   prevCpu = nextCpu;
 
-  renderOverview(d);
-  renderClients(d);
+  if (d.analytics) { renderOverview(d); renderClients(d); }      // older API: live view only
 
   const pill = (text, color, cls = "") => el("span", { className: "pill " + cls, style: "--c:" + color, textContent: text });
   $("status").replaceChildren(

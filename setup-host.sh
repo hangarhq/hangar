@@ -68,7 +68,9 @@ table inet microvm {
     # No direct mail sending from a VM: a single spamming customer would get the server's IP blocklisted.
     iifname "fc-*" tcp dport 25 drop
     iifname @allowed_ifaces oifname "$UPLINK" accept
-    iifname "fc-*" drop
+    # Explicit reject rather than silence: without internet, pip or curl fail at once instead of waiting
+    # for a DNS timeout.
+    iifname "fc-*" reject with icmpx type admin-prohibited
     oifname "fc-*" drop
   }
   chain postrouting {

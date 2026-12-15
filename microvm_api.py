@@ -41,6 +41,8 @@ A client sees only its own VMs; an admin client sees everything and has no per-c
   POST   /billing/checkout    {"packs":0} -> {"url"} Stripe payment page for the Pro subscription (+ VM packs);
                               already Pro: changes the number of packs -> {"updated":true,"packs","max_vms"}
   POST   /billing/portal      -> {"url"} Stripe portal: card, invoices, packs, cancellation
+  POST   /billing/link        no key: {"email":"...","lang":"fr"} -> sends a link to the /billing page, valid for 1 h;
+                              checkout and portal then accept {"token":"..."} instead of the key
   POST   /stripe/webhook      no key, signed by Stripe: updates the client's plan and quota
   GET    /v1/models           no key: models served by the inference gateway (European provider), with prices
   POST   /v1/chat/completions OpenAI-compatible (stream included); relayed without logging or storing any content,
@@ -235,6 +237,8 @@ def db():
                 " created REAL, used REAL, client TEXT)")
     con.execute("CREATE TABLE IF NOT EXISTS billing (client TEXT PRIMARY KEY, customer TEXT, subscription TEXT,"
                 " status TEXT, packs INT NOT NULL DEFAULT 0, prev_max_vms INT, updated REAL)")
+    con.execute("CREATE TABLE IF NOT EXISTS billing_links (token_sha256 TEXT PRIMARY KEY, client TEXT NOT NULL,"
+                " created REAL NOT NULL)")
     con.execute("CREATE TABLE IF NOT EXISTS inference_usage (client TEXT NOT NULL, month REAL NOT NULL,"
                 " model TEXT NOT NULL, requests INT NOT NULL DEFAULT 0, prompt_tokens INT NOT NULL DEFAULT 0,"
                 " completion_tokens INT NOT NULL DEFAULT 0, cost_usd REAL NOT NULL DEFAULT 0,"
@@ -1005,6 +1009,26 @@ SSH_DOWN = (b"kex_exchange_identification", b"Connection refused", b"Connection 
             b"Connection closed by", b"ssh: connect to host", b"No route to host")
 
 
+# Without outbound access, a VM's packets are dropped by the host: pip, git or curl fail with one of these
+# messages. We say so in the response, otherwise the agent only sees a DNS error and looks elsewhere for the fault.
+NET_ERRORS = (b"Temporary failure in name resolution", b"Temporary failure resolving", b"Could not resolve host",
+              b"Name or service not known", b"Network is unreachable", b"No route to host", b"Failed to connect to",
+              b"Failed to establish a new connection", b"unable to resolve host", b"EAI_AGAIN", b"ENETUNREACH",
+              b"Connection timed out", b"network is unreachable", b"dial tcp", b"Unable to connect to")
+
+
+def network_hint(vm, exit_code, stdout, stderr):
+    """Sentence to attach to the result of a command that failed on the network in a VM without internet, else None.
+    The output is read in memory for the time of the response; nothing of it is kept."""
+    if exit_code == 0 or vm["internet"] or not any(m in stderr or m in stdout[-20000:] for m in NET_ERRORS):
+        return None
+    if not SIGNUP_INTERNET and on_free_plan(vm["client"]):
+        return ("this VM has no internet access, so network calls fail. Internet access is not included in the free "
+                f"plan: upgrade to Pro with POST /billing/checkout or at {SITE_URL}/billing.")
+    return ("this VM has no internet access, so network calls fail. Create the VM with \"internet\": true, or open it "
+            "now with POST /vms/{id}/internet {\"enabled\": true} (MCP tool set_internet).")
+
+
 def set_internet(vm_id, enabled):
     """Opens or cuts outbound access of an existing VM, without recreating it."""
     vm = get_vm(vm_id)
@@ -1039,8 +1063,12 @@ def exec_vm(vm_id, cmd, timeout=60, max_out=100000):
         raise ApiError(503, "the VM no longer responds (saturated or crashed from the inside): "
                             "destroy it and create a new one")
     # Output as bytes, decoded here: binary output (cat of an executable) must not make the call fail.
-    return {"exit_code": r.returncode, "stdout": r.stdout[-max_out:].decode(errors="replace"),
-            "stderr": r.stderr[-20000:].decode(errors="replace")}
+    out = {"exit_code": r.returncode, "stdout": r.stdout[-max_out:].decode(errors="replace"),
+           "stderr": r.stderr[-20000:].decode(errors="replace")}
+    hint = network_hint(vm, r.returncode, r.stdout, r.stderr)
+    if hint:
+        out["hint"] = hint
+    return out
 
 
 def pause_vm(vm_id):
@@ -1569,6 +1597,61 @@ def set_vm_timeout(vm_id, value, client):
         return public(vm)
 
 
+# Shown under Stripe's payment button (Markdown links, 1200 characters at most).
+CHECKOUT_TERMS = {
+    "en": (f"By subscribing you accept the [terms of service]({SITE_URL}/terms). Billed monthly, no commitment: "
+           f"[cancel any time]({SITE_URL}/terms#stopping) from the billing portal, and your key goes back to the "
+           "free plan at the end of the paid month."),
+    "fr": (f"En vous abonnant, vous acceptez les [conditions d'utilisation]({SITE_URL}/fr/terms). Facturé chaque mois, "
+           f"sans engagement : [résiliation à tout moment]({SITE_URL}/fr/terms#stopping) depuis le portail de "
+           "facturation ; votre clé revient à l'offre gratuite à la fin du mois payé."),
+}
+BILLING_LINK_TTL_S = 3600
+BILLING_LINKS_PER_CLIENT_HOUR = 3
+BILLING_MAIL = ("Your Hangar billing link",
+                "Hi,\n\nOpen this link to upgrade your Hangar key to Pro or manage your subscription. It expires in "
+                "one hour:\n\n    {link}\n\nIf you did not ask for it, ignore this email: nothing changes.\n",
+                "Your Hangar billing link",
+                "Open the billing page for your key: upgrade to Pro, change the number of VMs, or manage your "
+                "subscription. The button expires in one hour.",
+                "Open billing",
+                "If you did not ask for it, ignore this email: nothing changes.")
+
+
+def request_billing_link(email_addr, lang=""):
+    """Emails a link to the billing page of the account tied to this address: nobody has to paste their key
+    into a web page. The response is the same whether the address has an account or not."""
+    if not billing_enabled() or not SMTP_HOST:
+        raise ApiError(503, "payments are not open yet")
+    email_addr = _check_email(email_addr)
+    now = time.time()
+    with db() as con:
+        con.execute("DELETE FROM billing_links WHERE created < ?", (now - BILLING_LINK_TTL_S,))
+        client = _email_client(con, email_addr)
+        if not client or con.execute("SELECT 1 FROM clients WHERE name = ? AND revoked IS NULL", (client,)).fetchone() is None:
+            return
+        if con.execute("SELECT COUNT(*) FROM billing_links WHERE client = ?", (client,)).fetchone()[0] >= BILLING_LINKS_PER_CLIENT_HOUR:
+            return
+        token = secrets.token_urlsafe(32)
+        con.execute("INSERT INTO billing_links VALUES (?,?,?)", (_hash_key(token), client, now))
+    subject, text, title, body, button, note = BILLING_MAIL
+    link = f"{_billing_page(lang)}#t={token}"       # token in the fragment: it never reaches the site's server
+    send_mail(email_addr, subject, text.format(link=link), mail_html(title, body, button, link, note))
+
+
+def billing_link_client(token):
+    """Client named by a billing link that is still valid, else None. The link works several times for an
+    hour: the page uses it for checkout, then for the portal."""
+    if not isinstance(token, str) or not 20 <= len(token) <= 100:
+        return None
+    con = db()
+    row = con.execute("SELECT l.client FROM billing_links l JOIN clients c ON c.name = l.client "
+                      "WHERE l.token_sha256 = ? AND l.created > ? AND c.revoked IS NULL",
+                      (_hash_key(token), time.time() - BILLING_LINK_TTL_S)).fetchone()
+    con.close()
+    return row[0] if row else None
+
+
 def _billing_page(lang):
     return f"{SITE_URL}{'/fr' if lang == 'fr' else ''}/billing"
 
@@ -1593,7 +1676,8 @@ def create_checkout(client, packs=0, lang="en"):
               "allow_promotion_codes": True, "billing_address_collection": "required",
               "tax_id_collection": {"enabled": True},
               "success_url": f"{_billing_page(lang)}?done=1", "cancel_url": _billing_page(lang),
-              "locale": "fr" if lang == "fr" else "en"}
+              "locale": "fr" if lang == "fr" else "en",
+              "custom_text": {"submit": {"message": CHECKOUT_TERMS["fr" if lang == "fr" else "en"]}}}
     if b.get("customer"):
         params["customer"] = b["customer"]
         params["customer_update"] = {"name": "auto", "address": "auto"}
@@ -1828,7 +1912,7 @@ def admin_analytics(now=None):
     kinds = {n: _kind(n, bool(a)) for n, a in con.execute("SELECT name, admin FROM clients")}
     sessions = con.execute("SELECT client, started, ended, running_s, mem_mib, COALESCE(image, 'base') "
                            "FROM usage").fetchall()
-    signups = con.execute("SELECT created, confirmed, client FROM signups").fetchall()
+    signups = con.execute("SELECT created, COALESCE(confirmed, used), client FROM signups").fetchall()
     created = dict(con.execute("SELECT name, created FROM clients"))
     pro = {c for c, st in con.execute("SELECT client, status FROM billing") if st in PAID_STATUSES}
     inference = dict(con.execute("SELECT client, SUM(cost_usd) FROM inference_usage WHERE month = ? GROUP BY client",
@@ -1878,7 +1962,7 @@ def admin_analytics(now=None):
 
     real = [n for n, k in kinds.items() if k in ("signup", "custom")]
     with_vm = [n for n in real if n in per]
-    active = lambda span: sum(1 for n in real if n in per and per[n]["last_vm"] >= now - span)
+    active = lambda span: sum(1 for n in real if n in per and (per[n]["last_vm"] or 0) >= now - span)
     for p in per.values():
         p["hours_total"] = round(p["hours_total"], 2)
         p["hours_month"] = round(p["hours_month"], 2)
@@ -2266,7 +2350,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(500, {"error": "internal error"})       # Stripe will retry
 
     def _billing(self, method, path):
-        """Checkout and portal, called from the site's /billing page with the client's API key."""
+        """Checkout and portal: with the client's API key (agent, curl), or from the site's /billing page with
+        the token of the link received by email."""
         origin = self.headers.get("Origin", "")
         cors = [("Vary", "Origin"), ("Cache-Control", "no-store")]
         if origin in WAITLIST_ORIGINS:
@@ -2276,17 +2361,27 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(200, {}, cors)
         if method != "POST":
             return self._send(404, {"error": "unknown route"}, cors)
-        c = authenticate(self.headers.get("Authorization"))
-        if c is None:
-            return self._send(401, {"error": "unauthorized"}, cors)
         try:
-            if c["admin"]:
-                raise ApiError(403, "admin keys are not billed")
             b = self._body()
             lang = "fr" if b.get("lang") == "fr" else "en"
+            if path == "/billing/link":
+                ip = (self.headers.get("X-Forwarded-For", "").split(",")[-1].strip() or self.client_address[0])
+                if not waitlist_allowed(ip):
+                    raise ApiError(429, "too many requests, try again later")
+                request_billing_link(b.get("email"), lang)
+                return self._send(200, {"ok": True}, cors)
+            c = authenticate(self.headers.get("Authorization"))
+            if c is None:                      # no key: the token of the emailed link names the account
+                name = billing_link_client(b.get("token"))
+                if name is None:
+                    return self._send(401, {"error": "unauthorized"}, cors)
+            elif c["admin"]:
+                raise ApiError(403, "admin keys are not billed")
+            else:
+                name = c["name"]
             if path == "/billing/checkout":
-                return self._send(200, create_checkout(c["name"], b.get("packs", 0), lang), cors)
-            return self._send(200, create_portal(c["name"], lang), cors)
+                return self._send(200, create_checkout(name, b.get("packs", 0), lang), cors)
+            return self._send(200, create_portal(name, lang), cors)
         except ApiError as e:
             return self._send(e.status, {"error": str(e)}, cors)
         except Exception as e:  # noqa: BLE001
@@ -2395,7 +2490,7 @@ class Handler(BaseHTTPRequestHandler):
             return self._signup(method, path)
         if path == "/stripe/webhook" and method == "POST":
             return self._stripe_webhook()
-        if path in ("/billing/checkout", "/billing/portal"):
+        if path in ("/billing/checkout", "/billing/portal", "/billing/link"):
             return self._billing(method, path)
         if path.startswith("/v1/"):
             return self._inference(method, path)

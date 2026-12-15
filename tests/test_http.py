@@ -260,6 +260,7 @@ def test_admin_analytics_funnel_and_usage_per_client(server, host, monkeypatch):
     admin = api.add_client("ops", admin=True)
     api.add_client("free-alice")
     api.add_client(api.BENCH_PREFIX + "x")
+    api.add_client("free-idle")                                           # never ran a VM
     now = api.clock()
     con = api.db()
     rows = [("v1", "free-alice", 1024, 1, now - 3 * 86400, now - 3 * 86400 + 7200, 7200, "base"),
@@ -273,7 +274,7 @@ def test_admin_analytics_funnel_and_usage_per_client(server, host, monkeypatch):
     d = call(server, "GET", "/admin/stats", token=admin)[1]
     a = d["analytics"]
     assert a["funnel"]["signups"] == 1 and a["funnel"]["confirmed"] == 1
-    assert a["funnel"]["accounts"] == 2 and a["funnel"]["with_vm"] == 2 and a["funnel"]["bench"] == 1
+    assert a["funnel"]["accounts"] == 3 and a["funnel"]["with_vm"] == 2 and a["funnel"]["active_7d"] == 2 and a["funnel"]["bench"] == 1
     assert a["totals"]["sessions"] == 3 and a["images"] == {"base": 2, "desktop": 1}
     assert len(a["days"]) == api.ANALYTICS_DAYS and sum(x["sessions"] for x in a["days"]) == 3
     alice = next(c for c in d["clients"] if c["name"] == "free-alice")

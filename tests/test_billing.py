@@ -175,3 +175,77 @@ def test_portal_without_subscription_is_404(server, stripe, free_key):
 def test_form_encoding_matches_stripe():
     assert api._form({"a": {"b": [{"c": 1}], "d": True}, "e": None, "f": "x"}) == [
         ("a[b][0][c]", "1"), ("a[d]", "true"), ("f", "x")]
+
+
+# ---------- billing link by email: nobody pastes their key into a web page ----------
+
+@pytest.fixture
+def mails(monkeypatch):
+    sent = []
+    monkeypatch.setattr(api, "_WAITLIST_HITS", {})
+    monkeypatch.setattr(api, "SMTP_HOST", "smtp.test")
+    monkeypatch.setattr(api, "send_mail", lambda to, subject, text, html=None: sent.append((to, subject, text, html)))
+    return sent
+
+
+def _signed_up(email="a@example.org"):
+    con = api.db()
+    con.execute("INSERT INTO signups (token_sha256, email, lang, created, used, client) VALUES ('h', ?, 'en', 1, 2, ?)", (email, FREE))
+    con.commit(); con.close()
+
+
+def _token(mail):
+    return mail[2].split("#t=")[1].split()[0]
+
+
+def test_billing_link_mails_a_token_that_opens_checkout_and_portal(server, stripe, free_key, mails):
+    _signed_up()
+    s, out, h = post(server, "/billing/link", {"email": "A@example.org", "lang": "fr"}, {"Origin": "https://usehangar.ai"})
+    assert s == 200 and out == {"ok": True} and h["Access-Control-Allow-Origin"] == "https://usehangar.ai"
+    assert len(mails) == 1 and mails[0][0] == "a@example.org"
+    assert "https://usehangar.ai/fr/billing#t=" in mails[0][2] and free_key not in mails[0][2]
+    token = _token(mails[0])
+    s, out, _ = post(server, "/billing/checkout", {"packs": 1, "token": token}, {})
+    assert s == 200 and out == {"url": "https://checkout.stripe.test/s"}
+    assert stripe[0][2]["client_reference_id"] == FREE
+    s, out, _ = post(server, "/billing/portal", {"token": token}, {})        # the link still works for the portal
+    assert s == 404 and "no subscription" in out["error"]
+
+
+def test_billing_link_answers_the_same_for_an_unknown_address(server, stripe, mails):
+    s, out, _ = post(server, "/billing/link", {"email": "nobody@example.org"}, {})
+    assert s == 200 and out == {"ok": True} and mails == []
+
+
+def test_billing_link_is_limited_per_account_and_expires(server, stripe, free_key, mails, monkeypatch):
+    _signed_up()
+    for _ in range(5):
+        assert post(server, "/billing/link", {"email": "a@example.org"}, {})[0] == 200
+    assert len(mails) == api.BILLING_LINKS_PER_CLIENT_HOUR
+    token = _token(mails[0])
+    monkeypatch.setattr(api, "BILLING_LINK_TTL_S", -1)
+    assert post(server, "/billing/checkout", {"token": token}, {})[0] == 401
+
+
+@pytest.mark.parametrize("token", [None, "", "x" * 40, 42, ["a"]])
+def test_checkout_without_key_refuses_a_bad_token(server, stripe, token):
+    assert post(server, "/billing/checkout", {"token": token}, {})[0] == 401
+
+
+def test_billing_link_stops_working_once_the_key_is_revoked(server, stripe, free_key, mails):
+    _signed_up()
+    post(server, "/billing/link", {"email": "a@example.org"}, {})
+    api.revoke_client(FREE)
+    assert post(server, "/billing/checkout", {"token": _token(mails[0])}, {})[0] == 401
+    assert post(server, "/billing/link", {"email": "a@example.org"}, {})[0] == 200 and len(mails) == 1
+
+
+def test_billing_link_is_closed_without_stripe_or_mail(server, free_key):
+    assert post(server, "/billing/link", {"email": "a@example.org"}, {})[0] == 503
+
+
+def test_checkout_page_shows_terms_and_cancellation(server, stripe, free_key):
+    post(server, "/billing/checkout", {"lang": "fr"}, {"Authorization": f"Bearer {free_key}"})
+    msg = stripe[0][2]["custom_text"]["submit"]["message"]
+    assert "/fr/terms" in msg and "résiliation" in msg and len(msg) <= 1200
+    assert "/terms)" in api.CHECKOUT_TERMS["en"] and "cancel any time" in api.CHECKOUT_TERMS["en"]

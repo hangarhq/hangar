@@ -57,7 +57,7 @@ Ask your agent, for example:
 | `signup` | Gets a free API key: you give your email, click the link, and the key comes back to the agent. Only needed without `HANGAR_API_KEY`. |
 | `upgrade` | Returns a Stripe link for the paid plan (you pay in your browser), or with `check: true` reads the current plan. |
 | `create_vm` | Creates an Ubuntu 24.04 VM (root, Python 3 with pip, git, curl, Docker with Compose, 8 GB disk). Options: `mem_mib` (128 to 8192, default 1024), `vcpus` (0.5 to 4, default 0.5), `internet` (default `false`). |
-| `run_command` | Runs a shell command and returns `exit_code`, `stdout`, `stderr`. |
+| `run_command` | Runs a shell command and returns `exit_code`, `stdout`, `stderr`, plus a `hint` when it failed because the VM has no internet access. |
 | `write_file` | Writes a text file in the VM (up to about 500 KB). |
 | `set_internet` | Opens or cuts internet access on a live VM. |
 | `expose_port` | Public HTTPS URL to a port of the VM, to show a web app or an API (paid plans). |
@@ -65,6 +65,7 @@ Ask your agent, for example:
 | `screenshot` | Screenshot of that desktop, as the user sees it, so the agent can check a UI. |
 | `keep_awake` | Stops a VM from hibernating when no call reaches it, for a long job or an agent running inside (paid plans). Also an option of `create_vm`. |
 | `set_timeout` | Extends (or shortens) the life of a VM: up to 24 hours on paid plans. |
+| `upgrade_plan` | Returns the payment link to upgrade the key to Pro, for a person to open; or the billing portal link. |
 | `list_vms` | Lists your current VMs, with the time each one has left. |
 | `destroy_vm` | Destroys a VM and erases its disk and memory. |
 
