@@ -30,7 +30,7 @@
          background: radial-gradient(600px 240px at 15% -60px, color-mix(in srgb, var(--violet) 22%, transparent), transparent 70%),
                      radial-gradient(520px 220px at 55% -80px, color-mix(in srgb, var(--blue) 18%, transparent), transparent 70%),
                      radial-gradient(520px 220px at 92% -60px, color-mix(in srgb, var(--pink) 16%, transparent), transparent 70%); }
-  main { max-width: 1200px; margin: 0 auto; padding: 0 24px 56px; }
+  main { max-width: 1400px; margin: 0 auto; padding: 0 24px 56px; }
   header { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 22px 0 20px;
            margin-bottom: 24px; border-bottom: 1px solid var(--line); }
   .logo { width: 26px; height: 26px; border-radius: 8px; flex: none;
@@ -116,6 +116,35 @@
                  color: var(--ink); background: var(--plane); border: 1px solid var(--line2); border-radius: 8px; outline: none; }
   #login input:focus { border-color: var(--blue); box-shadow: 0 0 0 3px color-mix(in srgb, var(--blue) 22%, transparent); }
   #login .err { color: var(--critical); min-height: 20px; font-size: 13px; margin-bottom: 8px; }
+  nav.tabs { display: flex; gap: 2px; margin: -8px 0 20px; border-bottom: 1px solid var(--line); }
+  nav.tabs button { border: 0; border-radius: 0; background: none; color: var(--ink2); padding: 8px 14px 10px;
+                    border-bottom: 2px solid transparent; margin-bottom: -1px; }
+  nav.tabs button:hover { color: var(--ink); background: none; }
+  nav.tabs button[aria-selected="true"] { color: var(--ink); border-bottom-color: var(--blue); }
+  .tiles.six { grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); }
+  .funnel { display: grid; gap: 8px; }
+  .step { display: grid; grid-template-columns: 170px 1fr 120px; align-items: center; gap: 12px; font-size: 13px; }
+  .step .bar { height: 22px; border-radius: 0 4px 4px 0; background: var(--blue); min-width: 2px; transition: width .5s; }
+  .step .track { background: color-mix(in srgb, var(--blue) 8%, transparent); border-radius: 0 4px 4px 0; }
+  .step .n { font-variant-numeric: tabular-nums; text-align: right; }
+  .step .n small { color: var(--ink2); margin-left: 6px; }
+  .toolbar { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; padding: 0 20px 12px; }
+  .toolbar input { font: inherit; font-size: 13px; padding: 6px 10px; min-width: 220px; color: var(--ink);
+                   background: var(--plane); border: 1px solid var(--line2); border-radius: 8px; outline: none; }
+  .toolbar input:focus { border-color: var(--blue); }
+  #chips { display: flex; gap: 6px; flex-wrap: wrap; }
+  .chip { font-size: 12.5px; padding: 4px 10px; border-radius: 999px; }
+  .chip[aria-pressed="true"] { color: var(--ink); border-color: var(--blue);
+                               background: color-mix(in srgb, var(--blue) 14%, transparent); }
+  th.sort { cursor: pointer; user-select: none; }
+  th.sort:hover { color: var(--ink); }
+  th.sort[data-dir="asc"]::after { content: " ↑"; } th.sort[data-dir="desc"]::after { content: " ↓"; }
+  .tag.pro { color: var(--amber); border-color: color-mix(in srgb, var(--amber) 40%, transparent);
+             background: color-mix(in srgb, var(--amber) 10%, transparent); }
+  .tag.bench { color: var(--ink3); border-style: dashed; }
+  .foot { color: var(--ink2); font-size: 12.5px; padding: 10px 20px 4px; }
+  .chart.bars svg { height: 170px; }
+  .charts.four { grid-template-columns: repeat(auto-fit, minmax(440px, 1fr)); }
   [hidden] { display: none !important; }
 </style>
 </head>
@@ -142,36 +171,75 @@
       <button id="logout" type="button">Forget key</button>
     </header>
     <div class="banner" id="banner"></div>
+    <nav class="tabs" role="tablist">
+      <button type="button" role="tab" data-tab="overview">Overview</button>
+      <button type="button" role="tab" data-tab="customers">Customers</button>
+      <button type="button" role="tab" data-tab="infra">Infrastructure</button>
+    </nav>
 
-    <div class="tiles">
-      <div class="card tile" style="--hue:var(--violet)"><div class="label">Active VMs</div>
-        <div class="value" id="tVms"></div><div class="meter"><i id="mVms"></i></div><div class="note" id="nVms"></div></div>
-      <div class="card tile" style="--hue:var(--blue)"><div class="label">Server RAM used</div>
-        <div class="value" id="tRam"></div><div class="meter"><i id="mRam"></i></div><div class="note" id="nRam"></div></div>
-      <div class="card tile" style="--hue:var(--teal)"><div class="label">RAM used by VMs</div>
-        <div class="value" id="tRss"></div><div class="meter"><i id="mRss"></i></div><div class="note" id="nRss"></div></div>
-      <div class="card tile" style="--hue:var(--pink)"><div class="label">Server CPU</div>
-        <div class="value" id="tCpu"></div><div class="meter"><i id="mCpu"></i></div><div class="note" id="nCpu"></div></div>
-      <div class="card tile" style="--hue:var(--amber)"><div class="label">Disk</div>
-        <div class="value" id="tDisk"></div><div class="meter"><i id="mDisk"></i></div><div class="note" id="nDisk"></div></div>
+    <div data-panel="overview">
+      <div class="tiles six">
+        <div class="card tile" style="--hue:var(--violet)"><div class="label">Customer accounts</div>
+          <div class="value" id="kAcc"></div><div class="note" id="kAccN"></div></div>
+        <div class="card tile" style="--hue:var(--blue)"><div class="label">Created a VM</div>
+          <div class="value" id="kAct"></div><div class="note" id="kActN"></div></div>
+        <div class="card tile" style="--hue:var(--teal)"><div class="label">Active, last 7 days</div>
+          <div class="value" id="kWau"></div><div class="note" id="kWauN"></div></div>
+        <div class="card tile" style="--hue:var(--amber)"><div class="label">Pro</div>
+          <div class="value" id="kPro"></div><div class="note" id="kProN"></div></div>
+        <div class="card tile" style="--hue:var(--pink)"><div class="label">VM-hours this month</div>
+          <div class="value" id="kHrs"></div><div class="note" id="kHrsN"></div></div>
+        <div class="card tile" style="--hue:var(--violet)"><div class="label">VM sessions, all time</div>
+          <div class="value" id="kSes"></div><div class="note" id="kSesN"></div></div>
+      </div>
+      <div class="charts four">
+        <div class="card"><h2>VM-hours per day</h2><div class="chart bars" id="bHours"></div></div>
+        <div class="card"><h2>Customers who ran a VM, per day</h2><div class="chart bars" id="bActive"></div></div>
+        <div class="card"><h2>VMs started per day</h2><div class="chart bars" id="bSessions"></div></div>
+        <div class="card"><h2>New accounts per day</h2><div class="chart bars" id="bNew"></div></div>
+      </div>
+      <div class="hint">Last 30 days, UTC. Admin and benchmark accounts are left out.</div>
+      <div class="card" style="margin-top:12px"><h2>Funnel</h2><div class="funnel" id="funnel"></div></div>
     </div>
 
-    <div class="charts">
-      <div class="card"><h2>Server RAM used (GB)</h2><div class="chart" id="cRam"></div></div>
-      <div class="card"><h2>Server CPU (%)</h2><div class="chart" id="cCpu"></div></div>
+    <div data-panel="customers">
+      <section class="card" style="margin-top:0"><h2>Customers</h2>
+        <div class="toolbar">
+          <input id="q" type="search" placeholder="Search name or email" aria-label="Search customers">
+          <span id="chips"></span>
+        </div>
+        <div class="scroll"><table>
+          <thead><tr id="cHead"></tr></thead>
+          <tbody id="clientRows"></tbody></table></div>
+        <div class="empty" id="clientEmpty" hidden>No customer matches.</div>
+        <div class="foot" id="clientFoot"></div>
+      </section>
     </div>
-    <div class="hint">History since this page was opened (last 30 minutes at most).</div>
 
-    <section class="card"><h2>Micro VM</h2><div class="scroll"><table>
-      <thead><tr><th>VM</th><th>Customer</th><th>State</th><th>RAM used / allocated (MB)</th><th class="num" title="100% = one full core">CPU</th>
-        <th class="num">vCPU</th><th>Internet</th><th class="num">Age</th><th class="num">Idle for</th>
-        <th class="num">Destroyed in</th></tr></thead>
-      <tbody id="vmRows"></tbody></table></div><div class="empty" id="vmEmpty" hidden>No active VMs.</div></section>
-
-    <section class="card"><h2>Customers</h2><div class="scroll"><table>
-      <thead><tr><th>Customer</th><th>Email</th><th>Created</th><th>Type</th><th>Active VMs / quota</th><th class="num">Finished sessions</th>
-        <th class="num">VM-hours</th><th class="num">GB-hours</th></tr></thead>
-      <tbody id="clientRows"></tbody></table></div></section>
+    <div data-panel="infra">
+      <div class="tiles">
+        <div class="card tile" style="--hue:var(--violet)"><div class="label">Active VMs</div>
+          <div class="value" id="tVms"></div><div class="meter"><i id="mVms"></i></div><div class="note" id="nVms"></div></div>
+        <div class="card tile" style="--hue:var(--blue)"><div class="label">Server RAM used</div>
+          <div class="value" id="tRam"></div><div class="meter"><i id="mRam"></i></div><div class="note" id="nRam"></div></div>
+        <div class="card tile" style="--hue:var(--teal)"><div class="label">RAM used by VMs</div>
+          <div class="value" id="tRss"></div><div class="meter"><i id="mRss"></i></div><div class="note" id="nRss"></div></div>
+        <div class="card tile" style="--hue:var(--pink)"><div class="label">Server CPU</div>
+          <div class="value" id="tCpu"></div><div class="meter"><i id="mCpu"></i></div><div class="note" id="nCpu"></div></div>
+        <div class="card tile" style="--hue:var(--amber)"><div class="label">Disk</div>
+          <div class="value" id="tDisk"></div><div class="meter"><i id="mDisk"></i></div><div class="note" id="nDisk"></div></div>
+      </div>
+      <div class="charts">
+        <div class="card"><h2>Server RAM used (GB)</h2><div class="chart" id="cRam"></div></div>
+        <div class="card"><h2>Server CPU (%)</h2><div class="chart" id="cCpu"></div></div>
+      </div>
+      <div class="hint">History since this page was opened (last 30 minutes at most).</div>
+      <section class="card"><h2>Micro VM</h2><div class="scroll"><table>
+        <thead><tr><th>VM</th><th>Customer</th><th>Image</th><th>State</th><th>RAM used / allocated (MB)</th><th class="num" title="100% = one full core">CPU</th>
+          <th class="num">vCPU</th><th>Internet</th><th class="num">Age</th><th class="num">Idle for</th>
+          <th class="num">Destroyed in</th></tr></thead>
+        <tbody id="vmRows"></tbody></table></div><div class="empty" id="vmEmpty" hidden>No active VMs.</div></section>
+    </div>
   </div>
 </main>
 
@@ -246,8 +314,7 @@ function render(d) {
 
   hist.push({ t: now, ramGb: gb(used), cpuPct });
   if (hist.length > HISTORY) hist.shift();
-  chart($("cRam"), hist.map(p => [p.t, p.ramGb]), gb(h.mem_total_mib) || 1, v => nf(v, 1) + " GB", "var(--blue)", "gRam");
-  chart($("cCpu"), hist.map(p => [p.t, p.cpuPct]), 100, v => nf(v, 0) + "%", "var(--pink)", "gCpu");
+  drawInfraCharts(d);
 
   // VM table
   const dtSec = prev ? now - prev.time : 0, nextCpu = {};
@@ -263,6 +330,7 @@ function render(d) {
     return el("tr", {},
       el("td", { className: "id", textContent: v.id }),
       el("td", { textContent: v.client }),
+      el("td", {}, el("span", { className: "tag" + (v.image === "desktop" ? " on" : ""), textContent: v.image || "base" })),
       el("td", {}, el("span", { className: "state", style: "--c:" + color, textContent: label })),
       el("td", {}, bar, ram),
       el("td", { className: "num", textContent: cpu }),
@@ -277,16 +345,8 @@ function render(d) {
   $("vmEmpty").hidden = rows.length > 0;
   prevCpu = nextCpu;
 
-  $("clientRows").replaceChildren(...d.clients.map(c => el("tr", {},
-    el("td", { textContent: c.name }),
-    el("td", { className: "muted", textContent: c.email || "—" }),
-    el("td", { textContent: c.created ? new Date(c.created * 1000).toLocaleString("en-US", { dateStyle: "short", timeStyle: "short" }) : "—" }),
-    el("td", {}, el("span", { className: "tag" + (c.revoked ? " off" : c.admin ? " admin" : ""),
-                              textContent: c.revoked ? "Revoked" : c.admin ? "Admin" : "Customer" })),
-    el("td", { textContent: c.vms + " / " + (c.max_vms == null ? "no quota" : c.max_vms) }),
-    el("td", { className: "num", textContent: nf(c.sessions) }),
-    el("td", { className: "num", textContent: nf(c.vm_hours, 2) }),
-    el("td", { className: "num", textContent: nf(c.gb_hours, 2) }))));
+  renderOverview(d);
+  renderClients(d);
 
   const pill = (text, color, cls = "") => el("span", { className: "pill " + cls, style: "--c:" + color, textContent: text });
   $("status").replaceChildren(
@@ -295,6 +355,11 @@ function render(d) {
     pill("ZDR " + (d.zdr ? "on" : "off"), d.zdr ? "var(--violet)" : "var(--warning)"),
     pill(new Date(now * 1000).toLocaleTimeString("en-US"), "var(--ink3)"));
   prev = d;
+}
+
+function drawInfraCharts(d) {
+  chart($("cRam"), hist.map(p => [p.t, p.ramGb]), gb(d.host.mem_total_mib) || 1, v => nf(v, 1) + " GB", "var(--blue)", "gRam");
+  chart($("cCpu"), hist.map(p => [p.t, p.cpuPct]), 100, v => nf(v, 0) + "%", "var(--pink)", "gCpu");
 }
 
 // Single-series chart: 2px line, subtle grid, crosshair and tooltip on hover.
@@ -350,6 +415,157 @@ function chart(box, pts, max, fmt, color, gid) {
   box.replaceChildren(svg, tip);
   if (hover != null) show(hover); else tip.style.display = "none";
 }
+
+// ---------- Overview ----------
+const pct = (a, b) => b ? Math.round(100 * a / b) + "%" : "–";
+function renderOverview(d) {
+  const a = d.analytics, f = a.funnel, t = a.totals, days = a.days;
+  const sum = (k, n) => days.slice(-n).reduce((x, y) => x + y[k], 0);
+  value($("kAcc"), nf(f.accounts), "");
+  $("kAccN").textContent = "+" + nf(sum("new_clients", 7)) + " this week · +" + nf(sum("new_clients", 1)) + " today";
+  value($("kAct"), nf(f.with_vm), "");
+  $("kActN").textContent = pct(f.with_vm, f.accounts) + " of accounts";
+  value($("kWau"), nf(f.active_7d), "");
+  $("kWauN").textContent = nf(f.active_24h) + " in the last 24 h";
+  value($("kPro"), nf(f.pro), "");
+  $("kProN").textContent = pct(f.pro, f.accounts) + " of accounts";
+  value($("kHrs"), nf(t.month_hours, 1), "h");
+  $("kHrsN").textContent = nf(t.day_hours, 1) + " h in the last 24 h";
+  value($("kSes"), nf(t.sessions), "");
+  const desk = a.images.desktop || 0;
+  $("kSesN").textContent = nf(t.vm_hours, 0) + " h in all · " + nf(desk) + " desktop";
+
+  bars($("bHours"), days.map(x => [x.day, x.vm_hours]), v => nf(v, 1) + " h", "var(--pink)");
+  bars($("bActive"), days.map(x => [x.day, x.active_clients]), v => nf(v) + (v === 1 ? " customer" : " customers"), "var(--teal)");
+  bars($("bSessions"), days.map(x => [x.day, x.sessions]), v => nf(v) + " VMs", "var(--violet)");
+  bars($("bNew"), days.map(x => [x.day, x.new_clients]), v => nf(v) + (v === 1 ? " account" : " accounts"), "var(--blue)");
+
+  const steps = [["Waitlist", f.waitlist], ["Sign-ups started", f.signups], ["E-mail confirmed", f.confirmed],
+                 ["Accounts", f.accounts], ["Created a VM", f.with_vm], ["Active, 7 days", f.active_7d], ["Pro", f.pro]];
+  const top = Math.max(1, ...steps.map(x => x[1]));
+  $("funnel").replaceChildren(...steps.map(([label, n], i) => el("div", { className: "step" },
+    el("span", { className: "muted", textContent: label }),
+    el("div", { className: "track" }, el("div", { className: "bar", style: "width:" + (100 * n / top) + "%" })),
+    el("span", { className: "n" }, nf(n), el("small", { textContent: i && steps[i - 1][1] ? pct(n, steps[i - 1][1]) : "" })))));
+  const bench = f.bench ? " Benchmark accounts: " + nf(f.bench) + "." : "";
+  $("funnel").append(el("div", { className: "hint", textContent: "Percentages compare each step with the one above." + bench }));
+}
+
+// Daily bars: one series, 2px gaps, rounded data end, tooltip per bar.
+function bars(box, pts, fmt, color) {
+  const W = box.clientWidth || 400, H = 170, L = 34, R = 6, T = 10, B = 22, NS = "http://www.w3.org/2000/svg";
+  const s = (tag, attrs) => { const e = document.createElementNS(NS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); return e; };
+  const svg = s("svg", { viewBox: `0 0 ${W} ${H}`, role: "img" });
+  const raw = Math.max(...pts.map(p => p[1]), 0);
+  const max = raw <= 4 ? 4 : (() => { const m = Math.pow(10, Math.floor(Math.log10(raw))); return Math.ceil(raw / m) * m; })();
+  const y = v => T + (H - T - B) * (1 - v / max), bw = (W - L - R) / pts.length;
+  for (const f of [0, .5, 1]) {
+    svg.append(s("line", { x1: L, x2: W - R, y1: y(max * f), y2: y(max * f), stroke: "var(--line)", "stroke-dasharray": f ? "3 4" : "" }));
+    const lab = s("text", { x: L - 6, y: y(max * f) + 4, "text-anchor": "end", class: "axis" });
+    lab.textContent = nf(max * f, max * f % 1 ? 1 : 0); svg.append(lab);
+  }
+  const day = t => new Date(t * 1000).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
+  if (pts.length) {
+    const a = s("text", { x: L, y: H - 5, class: "axis" }), b = s("text", { x: W - R, y: H - 5, "text-anchor": "end", class: "axis" });
+    a.textContent = day(pts[0][0]); b.textContent = "today"; svg.append(a, b);
+  }
+  let tip = box.querySelector(".tip") || el("div", { className: "tip" });
+  pts.forEach(([t, v], i) => {
+    const x = L + i * bw + 1, w = Math.max(1, bw - 2), h = Math.max(0, y(0) - y(v)), r = Math.min(4, w / 2, h);
+    const path = h > 0 ? `M${x} ${y(0)} V${y(v) + r} Q${x} ${y(v)} ${x + r} ${y(v)} H${x + w - r} Q${x + w} ${y(v)} ${x + w} ${y(v) + r} V${y(0)} Z` : "";
+    if (path) svg.append(s("path", { d: path, fill: color }));
+    const hit = s("rect", { x: L + i * bw, y: T, width: bw, height: H - T - B, fill: "transparent" });
+    hit.addEventListener("pointerenter", () => {
+      tip.textContent = day(t) + " · " + fmt(v); tip.style.display = "block";
+      tip.style.left = Math.min(Math.max(L + i * bw - 50, 0), W - 160) + "px"; tip.style.top = Math.max(y(v) - 34, 0) + "px";
+    });
+    hit.addEventListener("pointerleave", () => { tip.style.display = "none"; });
+    svg.append(hit);
+  });
+  box.replaceChildren(svg, tip);
+}
+
+// ---------- Customers ----------
+const COLS = [
+  ["name", "Customer"], ["email", "Email"], ["plan", "Plan"], ["created", "Signed up"], ["vms", "Live VMs", 1],
+  ["sessions", "VMs started", 1], ["hours_total", "Hours, all time", 1], ["hours_month", "Hours this month", 1],
+  ["avg_session_min", "Avg session", 1], ["last_vm", "Last VM", 1], ["desktop_sessions", "Desktop", 1],
+  ["inference_usd_month", "Inference, month", 1]];
+const FILTERS = [["real", "Customers"], ["active", "Active 7 d"], ["pro", "Pro"], ["idle", "Never ran a VM"],
+                 ["bench", "Benchmark"], ["all", "All"]];
+let sortKey = "hours_month", sortDir = -1, filter = "real", lastData = null;
+function keep(c, now) {
+  const real = c.kind === "signup" || c.kind === "custom";
+  return filter === "all" ? true
+       : filter === "bench" ? c.kind === "bench"
+       : filter === "pro" ? c.plan === "pro"
+       : filter === "active" ? real && c.last_vm && now - c.last_vm < 7 * 86400
+       : filter === "idle" ? real && !c.revoked && !c.sessions
+       : real && !c.revoked;
+}
+function ago(t, now) { return t ? dur(now - t) + " ago" : "never"; }
+function renderClients(d) {
+  lastData = d;
+  const now = d.time, q = $("q").value.trim().toLowerCase(), cap = d.limits.free_hours_month;
+  $("cHead").replaceChildren(...COLS.map(([k, label, num]) => {
+    const th = el("th", { className: "sort" + (num ? " num" : ""), textContent: label });
+    if (k === sortKey) th.dataset.dir = sortDir > 0 ? "asc" : "desc";
+    th.addEventListener("click", () => { sortDir = k === sortKey ? -sortDir : (num ? -1 : 1); sortKey = k; renderClients(lastData); });
+    return th;
+  }));
+  $("chips").replaceChildren(...FILTERS.map(([k, label]) => {
+    const b = el("button", { type: "button", className: "chip", textContent: label });
+    b.setAttribute("aria-pressed", k === filter);
+    b.addEventListener("click", () => { filter = k; renderClients(lastData); });
+    return b;
+  }));
+  const list = d.clients.filter(c => keep(c, now))
+    .filter(c => !q || c.name.toLowerCase().includes(q) || (c.email || "").toLowerCase().includes(q))
+    .sort((a, b) => { const str = ["name", "email", "plan"].includes(sortKey);
+                      const x = a[sortKey] ?? (str ? "" : -Infinity), y = b[sortKey] ?? (str ? "" : -Infinity);
+                      return (str ? String(x).localeCompare(String(y)) : (x === y ? 0 : x < y ? -1 : 1)) * sortDir; });
+  $("clientRows").replaceChildren(...list.map(c => {
+    const plan = c.revoked ? ["Revoked", " off"] : c.kind === "admin" ? ["Admin", " admin"] : c.kind === "bench" ? ["Bench", " bench"]
+               : c.plan === "pro" ? ["Pro", " pro"] : c.plan === "free" ? ["Free", ""] : ["Custom", ""];
+    const month = el("td", { className: "num" });
+    if (c.plan === "free" && cap > 0) {
+      const p = 100 * c.hours_month / cap;
+      const bar = el("span", { className: "meter cellmeter", style: "--hue:var(--pink)" }, el("i", { style: "width:" + Math.min(100, p) + "%" }));
+      meter(bar.firstChild, p);
+      month.append(bar, nf(c.hours_month, 1) + " / " + nf(cap));
+    } else month.textContent = nf(c.hours_month, 1);
+    return el("tr", {},
+      el("td", { textContent: c.name }),
+      el("td", { className: "muted", textContent: c.email || "—" }),
+      el("td", {}, el("span", { className: "tag" + plan[1], textContent: plan[0] })),
+      el("td", { textContent: c.created ? new Date(c.created * 1000).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "2-digit" }) : "—" }),
+      el("td", { className: "num", textContent: c.vms ? c.vms + (c.max_vms == null ? "" : " / " + c.max_vms) : "–" }),
+      el("td", { className: "num", textContent: nf(c.sessions) }),
+      el("td", { className: "num", textContent: nf(c.hours_total, 1) }),
+      month,
+      el("td", { className: "num", textContent: c.sessions ? nf(c.avg_session_min, 0) + " min" : "–" }),
+      el("td", { className: "num" + (c.vms ? "" : " muted"), textContent: c.vms ? "now" : ago(c.last_vm, now) }),
+      el("td", { className: "num", textContent: c.desktop_sessions ? nf(c.desktop_sessions) : "–" }),
+      el("td", { className: "num", textContent: c.inference_usd_month ? "$" + nf(c.inference_usd_month, 2) : "–" }));
+  }));
+  $("clientEmpty").hidden = list.length > 0;
+  const hrs = list.reduce((a, c) => a + (c.hours_month || 0), 0);
+  $("clientFoot").textContent = nf(list.length) + " shown · " + nf(hrs, 1) + " VM-hours this month"
+    + (d.analytics.inference_usd_month ? " · inference $" + nf(d.analytics.inference_usd_month, 2) + " this month (all)" : "");
+}
+$("q").addEventListener("input", () => lastData && renderClients(lastData));
+
+// ---------- Tabs ----------
+function showTab(name) {
+  if (!document.querySelector(`[data-panel="${name}"]`)) name = "overview";
+  for (const b of document.querySelectorAll("nav.tabs button")) b.setAttribute("aria-selected", b.dataset.tab === name);
+  for (const p of document.querySelectorAll("[data-panel]")) p.hidden = p.dataset.panel !== name;
+  if (location.hash.slice(1) !== name) history.replaceState(null, "", "#" + name);
+  if (lastData) { renderOverview(lastData); renderClients(lastData); drawInfraCharts(lastData); }  // charts measure their box
+}
+for (const b of document.querySelectorAll("nav.tabs button")) b.addEventListener("click", () => showTab(b.dataset.tab));
+showTab(location.hash.slice(1));
+addEventListener("hashchange", () => showTab(location.hash.slice(1)));
 
 async function tick() {
   const key = localStorage.getItem(KEY);

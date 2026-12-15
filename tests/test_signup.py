@@ -143,7 +143,7 @@ def test_free_hours_per_month_are_enforced(server, mails, monkeypatch):
     assert me["hours_month"] == 20 and me["hours_left"] == 20
     assert "hours_left" not in call(server, "GET", "/me")[1]                  # an invited client is not limited
     with api.db() as con:                                                     # 19 h 59 min already used this month
-        con.execute("INSERT INTO usage VALUES ('old', ?, 1024, 1, ?, ?, ?)", (me["client"], api.clock() - 100, api.clock() - 50, 19.99 * 3600))
+        con.execute("INSERT INTO usage (vm, client, mem_mib, vcpus, started, ended, running_s) VALUES ('old', ?, 1024, 1, ?, ?, ?)", (me["client"], api.clock() - 100, api.clock() - 50, 19.99 * 3600))
     vid = call(server, "POST", "/vms", {}, token=key)[1]["id"]
     now = api.clock()
     monkeypatch.setattr(api, "clock", lambda: now + 120)                      # two minutes later: quota exceeded
@@ -161,7 +161,7 @@ def test_free_hours_reset_each_month(server, mails):
     key = req(server, "POST", "/signup/confirm", {"token": token_of(mails[0])})[1]["key"]
     name = call(server, "GET", "/me", token=key)[1]["client"]
     with api.db() as con:                                                     # 30 h last month: no longer counted
-        con.execute("INSERT INTO usage VALUES ('old', ?, 1024, 1, ?, ?, ?)", (name, 0, api.month_start(api.clock()) - 10, 30 * 3600))
+        con.execute("INSERT INTO usage (vm, client, mem_mib, vcpus, started, ended, running_s) VALUES ('old', ?, 1024, 1, ?, ?, ?)", (name, 0, api.month_start(api.clock()) - 10, 30 * 3600))
     assert call(server, "POST", "/vms", {}, token=key)[0] == 201
 
 

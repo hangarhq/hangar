@@ -254,3 +254,33 @@ def test_admin_waitlist_is_admin_only(server, monkeypatch):
     admin = api.add_client("chef", admin=True)
     status, out = call(server, "GET", "/admin/waitlist", token=admin)
     assert status == 200 and [r["email"] for r in out] == ["ada@example.org"]
+
+
+def test_admin_analytics_funnel_and_usage_per_client(server, host, monkeypatch):
+    admin = api.add_client("ops", admin=True)
+    api.add_client("free-alice")
+    api.add_client(api.BENCH_PREFIX + "x")
+    now = api.clock()
+    con = api.db()
+    rows = [("v1", "free-alice", 1024, 1, now - 3 * 86400, now - 3 * 86400 + 7200, 7200, "base"),
+            ("v2", "free-alice", 2048, 2, now - 3600, now - 1800, 1800, "desktop"),
+            ("v3", "ops", 512, 1, now - 100, now - 50, 50, "base")]           # admin: left out
+    con.executemany("INSERT INTO usage (vm, client, mem_mib, vcpus, started, ended, running_s, image)"
+                    " VALUES (?,?,?,?,?,?,?,?)", rows)
+    con.execute("INSERT INTO signups (token_sha256, email, created, confirmed, client) VALUES ('t', 'a@x.io', 1, 2, 'free-alice')")
+    con.commit(); con.close()
+    vid = call(server, "POST", "/vms", {"mem_mib": 512})[1]["id"]           # live VM of client "test"
+    d = call(server, "GET", "/admin/stats", token=admin)[1]
+    a = d["analytics"]
+    assert a["funnel"]["signups"] == 1 and a["funnel"]["confirmed"] == 1
+    assert a["funnel"]["accounts"] == 2 and a["funnel"]["with_vm"] == 2 and a["funnel"]["bench"] == 1
+    assert a["totals"]["sessions"] == 3 and a["images"] == {"base": 2, "desktop": 1}
+    assert len(a["days"]) == api.ANALYTICS_DAYS and sum(x["sessions"] for x in a["days"]) == 3
+    alice = next(c for c in d["clients"] if c["name"] == "free-alice")
+    assert alice["hours_total"] == 2.5 and alice["sessions"] == 2 and alice["desktop_sessions"] == 1
+    assert alice["avg_session_min"] == 75 and alice["kind"] == "signup" and alice["plan"] == "free"
+    assert next(c for c in d["clients"] if c["name"] == "ops")["kind"] == "admin"
+    call(server, "DELETE", f"/vms/{vid}")
+    con = api.db()
+    assert con.execute("SELECT image FROM usage WHERE vm = ?", (vid,)).fetchone() == ("base",)
+    con.close()

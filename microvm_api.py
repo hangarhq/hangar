@@ -249,6 +249,8 @@ def db():
     for col in ("company TEXT", "plan TEXT", "usecase TEXT", "lang TEXT", "invited REAL", "client TEXT"):
         if col.split()[0] not in have:
             con.execute(f"ALTER TABLE waitlist ADD COLUMN {col}")
+    if "image" not in {r[1] for r in con.execute("PRAGMA table_info(usage)")}:
+        con.execute("ALTER TABLE usage ADD COLUMN image TEXT")
     return con
 
 
@@ -1291,8 +1293,9 @@ def destroy_vm(vm_id):
         _teardown(vm)
     if booted:   # a VM that never booted is not billed
         con = db()
-        con.execute("INSERT INTO usage VALUES (?,?,?,?,?,?,?)",
-                    (vm_id, vm["client"], vm["mem_mib"], vm["vcpus"], vm["created"], clock(), vm["running_s"]))
+        con.execute("INSERT INTO usage (vm, client, mem_mib, vcpus, started, ended, running_s, image)"
+                    " VALUES (?,?,?,?,?,?,?,?)", (vm_id, vm["client"], vm["mem_mib"], vm["vcpus"], vm["created"],
+                                                 clock(), vm["running_s"], vm.get("image", "base")))
         con.commit()
         con.close()
     return True
@@ -1791,9 +1794,111 @@ def admin_stats():
                         "admin": c["admin"], "revoked": bool(c["revoked"]),
                         "max_vms": None if c["admin"] else c["max_vms"], "vms": client_vm_count(c["name"]),
                         "sessions": u.get("vms", 0), "vm_hours": u.get("vm_hours", 0), "gb_hours": u.get("gb_hours", 0)})
+    analytics = admin_analytics()
+    per = analytics.pop("per_client")
+    for c in clients:
+        c.update(per.get(c["name"], {}))
     return {"time": time.time(), "uptime_s": int(time.time() - STARTED), "host": host_stats(),
-            "limits": {"max_vms": MAX_VMS, "idle_s": IDLE_PAUSE_S, "lifetime_s": MAX_LIFETIME_S},
-            "jailer": JAILER, "zdr": ZDR, "vms": sorted(vms, key=lambda v: v["created"]), "clients": clients}
+            "limits": {"max_vms": MAX_VMS, "idle_s": IDLE_PAUSE_S, "lifetime_s": MAX_LIFETIME_S,
+                       "free_hours_month": SIGNUP_HOURS_MONTH},
+            "jailer": JAILER, "zdr": ZDR, "vms": sorted(vms, key=lambda v: v["created"]), "clients": clients,
+            "analytics": analytics}
+
+
+ANALYTICS_DAYS = 30
+
+
+def _kind(name, admin):
+    """Account category for the dashboard: admin, bench, free (self-service), custom (key made by hand)."""
+    if admin:
+        return "admin"
+    if is_bench_client(name):
+        return "bench"
+    return "signup" if name.startswith(SIGNUP_PREFIX) else "custom"
+
+
+def admin_analytics(now=None):
+    """Aggregates for the dashboard: sign-up funnel, VM sessions and hours per day and per client.
+    Counters only; nothing from inside the VMs. A session is counted on the day it started, and the
+    hours of live VMs are added to today's figures."""
+    now = clock() if now is None else now
+    day0 = now - now % 86400 - (ANALYTICS_DAYS - 1) * 86400          # UTC midnight, ANALYTICS_DAYS ago
+    month0 = month_start(now)
+    con = db()
+    kinds = {n: _kind(n, bool(a)) for n, a in con.execute("SELECT name, admin FROM clients")}
+    sessions = con.execute("SELECT client, started, ended, running_s, mem_mib, COALESCE(image, 'base') "
+                           "FROM usage").fetchall()
+    signups = con.execute("SELECT created, confirmed, client FROM signups").fetchall()
+    created = dict(con.execute("SELECT name, created FROM clients"))
+    pro = {c for c, st in con.execute("SELECT client, status FROM billing") if st in PAID_STATUSES}
+    inference = dict(con.execute("SELECT client, SUM(cost_usd) FROM inference_usage WHERE month = ? GROUP BY client",
+                                 (month0,)))
+    waitlist = con.execute("SELECT COUNT(*) FROM waitlist").fetchone()[0]
+    con.close()
+    for v in list(VMS.values()):                                      # live VMs count as unfinished sessions
+        run = v["running_s"] + (now - v["resumed_at"] if v["state"] == "running" else 0)
+        sessions.append((v["client"], v["created"], None, run, v["mem_mib"], v.get("image", "base")))
+
+    days = [{"day": day0 + i * 86400, "sessions": 0, "vm_hours": 0.0, "new_clients": 0, "active_clients": set()}
+            for i in range(ANALYTICS_DAYS)]
+    per = {}
+    images = {}
+    totals = {"sessions": 0, "vm_hours": 0.0, "gb_hours": 0.0, "month_hours": 0.0, "day_hours": 0.0}
+    for client, started, ended, run, mem, image in sessions:
+        if kinds.get(client) == "admin":
+            continue
+        h = (run or 0) / 3600
+        p = per.setdefault(client, {"sessions": 0, "hours_total": 0.0, "hours_month": 0.0, "first_vm": None,
+                                    "last_vm": None, "desktop_sessions": 0})
+        p["sessions"] += 1
+        p["hours_total"] += h
+        last = ended or now
+        p["hours_month"] += h if last >= month0 else 0
+        p["first_vm"] = started if p["first_vm"] is None else min(p["first_vm"], started)
+        p["last_vm"] = last if p["last_vm"] is None else max(p["last_vm"], last)
+        p["desktop_sessions"] += image == "desktop"
+        images[image] = images.get(image, 0) + 1
+        totals["sessions"] += 1
+        totals["vm_hours"] += h
+        totals["gb_hours"] += h * (mem or 0) / 1024
+        totals["month_hours"] += h if last >= month0 else 0
+        totals["day_hours"] += h if last >= now - 86400 else 0
+        i = int((started - day0) // 86400)
+        if 0 <= i < ANALYTICS_DAYS:
+            days[i]["sessions"] += 1
+            days[i]["vm_hours"] += h
+            days[i]["active_clients"].add(client)
+    for name, t in created.items():
+        i = int(((t or 0) - day0) // 86400)
+        if kinds.get(name) in ("signup", "custom") and 0 <= i < ANALYTICS_DAYS:
+            days[i]["new_clients"] += 1
+    for d in days:
+        d["active_clients"] = len(d["active_clients"])
+        d["vm_hours"] = round(d["vm_hours"], 2)
+
+    real = [n for n, k in kinds.items() if k in ("signup", "custom")]
+    with_vm = [n for n in real if n in per]
+    active = lambda span: sum(1 for n in real if n in per and per[n]["last_vm"] >= now - span)
+    for p in per.values():
+        p["hours_total"] = round(p["hours_total"], 2)
+        p["hours_month"] = round(p["hours_month"], 2)
+        p["avg_session_min"] = round(60 * p["hours_total"] / p["sessions"], 1) if p["sessions"] else 0
+    for n in kinds:
+        per.setdefault(n, {"sessions": 0, "hours_total": 0, "hours_month": 0, "first_vm": None, "last_vm": None,
+                           "desktop_sessions": 0, "avg_session_min": 0})
+        per[n]["kind"] = kinds[n]
+        per[n]["plan"] = "pro" if n in pro else ("free" if kinds[n] == "signup" else kinds[n])
+        per[n]["inference_usd_month"] = round(inference.get(n) or 0, 4)
+    return {
+        "funnel": {"waitlist": waitlist, "signups": len(signups),
+                   "confirmed": sum(1 for _, c, _ in signups if c), "accounts": len(real),
+                   "with_vm": len(with_vm), "active_7d": active(7 * 86400), "active_24h": active(86400),
+                   "pro": sum(1 for n in real if n in pro),
+                   "bench": sum(1 for k in kinds.values() if k == "bench")},
+        "totals": {k: round(v, 2) for k, v in totals.items()},
+        "images": images, "days": days, "per_client": per,
+        "inference_usd_month": round(sum(v or 0 for v in inference.values()), 4),
+    }
 
 
 # ---------- Inference (gateway to models served in Europe) ----------
