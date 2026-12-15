@@ -25,6 +25,9 @@ A client sees only its own VMs; an admin client sees everything and has no per-c
   POST   /vms/<id>/ports      {"port":5173} -> {"port","url"}: preview URL https://<port>-<token>.<PREVIEW_DOMAIN>
                                to this VM port (paid plans); GET lists them, DELETE /vms/<id>/ports/<port> closes one
   GET    /_preview/auth       internal, called by Caddy for each preview request: wakes the VM, returns the upstream
+  POST   /vms             also "image":"desktop" (paid plans): XFCE desktop, Chromium and VS Code (code-server)
+  POST   /vms/<id>/desktop    starts the desktop and the IDE -> {"desktop_url","ide_url"} (preview URLs)
+  GET    /vms/<id>/screenshot -> {"mime","data"}: JPEG of the desktop, base64
   POST   /vms/<id>/pause      pauses (RAM kept, CPU freed)
   POST   /vms/<id>/hibernate  snapshot to disk, then stops the process (RAM freed)
   POST   /vms/<id>/resume     resumes (from pause or hibernation)
@@ -110,6 +113,9 @@ WORKDIR = os.environ.get("WORKDIR", "/srv/microvm")
 FC_BIN = f"{WORKDIR}/bin/firecracker"
 KERNEL = f"{WORKDIR}/images/vmlinux"
 BASE_ROOTFS = f"{WORKDIR}/images/rootfs.ext4"
+IMAGES = ("base", "desktop")     # "desktop": images/rootfs-desktop.ext4, built by IMAGE=desktop ./build-images.sh
+DESKTOP_MIN_MEM_MIB = 2048
+DESKTOP_PORT, IDE_PORT = 6080, 8080      # noVNC and code-server inside the desktop image
 SSH_KEY = f"{WORKDIR}/keys/id_ed25519"
 VMS_DIR = f"{WORKDIR}/vms"
 DB_PATH = f"{WORKDIR}/usage.sqlite"
@@ -774,7 +780,8 @@ def _require(vm, *states):
 
 
 # ---------- Lifecycle ----------
-def create_vm(mem_mib=1024, vcpus=1, internet=False, client="default", max_vms=None, lifetime_s=None, keep_awake=False):
+def create_vm(mem_mib=1024, vcpus=1, internet=False, client="default", max_vms=None, lifetime_s=None, keep_awake=False,
+              image="base"):
     """max_vms: the client's concurrent VM quota (None = no quota). Hibernated VMs count:
     they keep their disk and network slot and can resume at any time.
     lifetime_s: time before automatic destruction (MAX_LIFETIME_S by default), already validated by the caller.
@@ -805,7 +812,7 @@ def create_vm(mem_mib=1024, vcpus=1, internet=False, client="default", max_vms=N
           "expires": now + (MAX_LIFETIME_S if lifetime_s is None else lifetime_s),
           "last_active": now, "running_s": 0.0, "resumed_at": now, "snap_gen": 0,
           "lock": threading.RLock(), "busy": 0, "jailed": jailed, "jail_dir": jail_dir,
-          "uid": JAILER_UID_BASE + slot if jailed else None, "zdr": ZDR}
+          "uid": JAILER_UID_BASE + slot if jailed else None, "zdr": ZDR, "image": image}
     try:
         _launch(vm)
     except BaseException:
@@ -828,13 +835,27 @@ def create_vm(mem_mib=1024, vcpus=1, internet=False, client="default", max_vms=N
         return public(vm)
 
 
+def image_path(image):
+    return BASE_ROOTFS if image == "base" else f"{os.path.dirname(BASE_ROOTFS)}/rootfs-{image}.ext4"
+
+
+def _image_arg(image, client):
+    if image not in IMAGES:
+        raise ApiError(400, f"image must be one of: {', '.join(IMAGES)}")
+    if image != "base" and on_free_plan(client):
+        raise ApiError(403, f"the {image} image is included in the Pro plan")
+    if not os.path.exists(image_path(image)):
+        raise ApiError(503, f"the {image} image is not available on this server yet")
+    return image
+
+
 def _launch(vm):
     os.makedirs(vm["dir"])
     if vm["zdr"]:
         _open_encrypted_volume(vm)
     rootfs = f"{vm['dir']}/rootfs.ext4"
     # Copy-on-write copy if the filesystem allows it (XFS, btrfs), otherwise a full copy.
-    sh("cp", "--reflink=auto", "--sparse=always", BASE_ROOTFS, rootfs)
+    sh("cp", "--reflink=auto", "--sparse=always", image_path(vm.get("image", "base")), rootfs)
     kernel = KERNEL
     if vm["jailed"]:
         # Everything Firecracker reads must be in the chroot. Kernel as a hard link (read-only, shared),
@@ -875,7 +896,7 @@ def _open_encrypted_volume(vm):
     os.makedirs(CRYPT_DIR, mode=0o700, exist_ok=True)
     img = f"{CRYPT_DIR}/{vm['id']}.img"
     # Base disk + two generations of memory snapshot (the old one lives until the new one is done) + margin.
-    size = os.path.getsize(BASE_ROOTFS) + 2 * vm["mem_mib"] * 2**20 + 256 * 2**20
+    size = os.path.getsize(image_path(vm.get("image", "base"))) + 2 * vm["mem_mib"] * 2**20 + 256 * 2**20
     fd = os.open(img, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
     try:
         os.ftruncate(fd, size)    # sparse file: only written blocks take up disk space, encrypted
@@ -994,7 +1015,7 @@ def set_internet(vm_id, enabled):
         return public(vm)
 
 
-def exec_vm(vm_id, cmd, timeout=60):
+def exec_vm(vm_id, cmd, timeout=60, max_out=100000):
     vm = get_vm(vm_id)
     with vm["lock"]:
         _require(vm, "running", "paused", "hibernated")
@@ -1016,7 +1037,7 @@ def exec_vm(vm_id, cmd, timeout=60):
         raise ApiError(503, "the VM no longer responds (saturated or crashed from the inside): "
                             "destroy it and create a new one")
     # Output as bytes, decoded here: binary output (cat of an executable) must not make the call fail.
-    return {"exit_code": r.returncode, "stdout": r.stdout[-100000:].decode(errors="replace"),
+    return {"exit_code": r.returncode, "stdout": r.stdout[-max_out:].decode(errors="replace"),
             "stderr": r.stderr[-20000:].decode(errors="replace")}
 
 
@@ -1171,6 +1192,53 @@ def close_port(vm_id, port):
     return {"closed": port}
 
 
+def _desktop_vm(vm_id):
+    vm = get_vm(vm_id)
+    if vm.get("image") != "desktop":
+        raise ApiError(409, 'this VM has no desktop: create it with "image": "desktop"')
+    return vm
+
+
+def start_desktop(vm_id, client):
+    """Starts the desktop (Xvnc, XFCE, noVNC) and the IDE in the VM, then exposes both as preview URLs."""
+    _desktop_vm(vm_id)
+    r = exec_vm(vm_id, "hangar-desktop start", timeout=90)
+    if r["exit_code"] != 0:
+        raise ApiError(502, "the desktop did not start: " + (r["stderr"] or r["stdout"])[-500:])
+    desktop = open_port(vm_id, DESKTOP_PORT, client)["url"]
+    ide = open_port(vm_id, IDE_PORT, client)["url"]
+    return {"desktop_url": desktop + "/", "ide_url": ide + "/"}
+
+
+def desktop_screenshot(vm_id):
+    """JPEG of the desktop as the human sees it, so an agent can check what it built."""
+    _desktop_vm(vm_id)
+    r = exec_vm(vm_id, "hangar-desktop screenshot", timeout=30, max_out=8 * 2**20)
+    if r["exit_code"] != 0:
+        raise ApiError(409, "no desktop to capture: start it with POST /vms/<id>/desktop")
+    return {"mime": "image/jpeg", "data": "".join(r["stdout"].split())}
+
+
+def _proxied_ips(ports_of):
+    """Guest IPs with an established TCP connection from the host to one of their exposed ports.
+    Caddy relays previews from the host: an open WebSocket (desktop, IDE, dev server) is a user at work."""
+    out = set()
+    try:
+        with open(f"{PROC_ROOT}/net/tcp") as f:
+            lines = f.read().splitlines()[1:]
+    except OSError:
+        return out
+    for line in lines:
+        fields = line.split()
+        if len(fields) < 4 or fields[3] != "01":            # 01 = ESTABLISHED
+            continue
+        ip_hex, port_hex = fields[2].split(":")
+        ip = socket.inet_ntoa(int(ip_hex, 16).to_bytes(4, "little"))
+        if int(port_hex, 16) in ports_of.get(ip, ()):
+            out.add(ip)
+    return out
+
+
 def preview_target(host):
     """Host of a preview request -> (vm, port), woken up if needed. ApiError if the link leads nowhere."""
     m = _preview_host_re().fullmatch((host or "").lower().split(":")[0])
@@ -1244,6 +1312,8 @@ def destroy_all():
 def reap_once(now=None):
     now = clock() if now is None else now
     spent = {}      # free accounts that used up their hours for the month: their VMs stop
+    ports_of = {v["ip"]: set(v["ports"]) for v in list(VMS.values()) if v.get("ports")}
+    watched = _proxied_ips(ports_of) if ports_of else set()
     for vm_id, vm in list(VMS.items()):
         try:
             if now >= vm["expires"]:
@@ -1260,6 +1330,8 @@ def reap_once(now=None):
                     crashed = True
                 else:
                     crashed = False
+                    if vm["state"] == "running" and vm["ip"] in watched:
+                        vm["last_active"] = now
                     if (vm["state"] in ("running", "paused") and not vm["busy"] and not vm.get("keep_awake")
                             and now - vm["last_active"] > IDLE_PAUSE_S):
                         _hibernate(vm)
@@ -1293,8 +1365,8 @@ def health():
 
 
 def public(vm):
-    keys = ("id", "ip", "state", "mem_mib", "vcpus", "internet", "keep_awake", "client", "created", "last_active",
-            "boot_ms", "restore_ms", "expires")
+    keys = ("id", "ip", "state", "image", "mem_mib", "vcpus", "internet", "keep_awake", "client", "created",
+            "last_active", "boot_ms", "restore_ms", "expires")
     out = {k: vm.get(k) for k in keys}
     out["ports"] = list_ports(vm)
     out["expires_in_s"] = max(0, round(vm["expires"] - clock()))
@@ -2278,9 +2350,14 @@ class Handler(BaseHTTPRequestHandler):
                                             f"{SIGNUP_MAX_VCPUS:g} vCPU per VM")
                 lifetime = None if b.get("timeout") is None else _lifetime_arg(b["timeout"], c["name"])
                 keep_awake = _keep_awake_arg(b.get("keep_awake", False), c["name"])
+                image = _image_arg(b.get("image", "base"), c["name"])
+                desktop = image == "desktop"
+                mem = b.get("mem_mib", DESKTOP_MIN_MEM_MIB if desktop else 1024)
+                if desktop and isinstance(mem, int) and not isinstance(mem, bool) and mem < DESKTOP_MIN_MEM_MIB:
+                    raise ApiError(400, f"the desktop image needs mem_mib >= {DESKTOP_MIN_MEM_MIB}")
                 try:
-                    vm = create_vm(b.get("mem_mib", 1024), b.get("vcpus", DEFAULT_VCPUS), internet, c["name"],
-                                   None if c["admin"] else c["max_vms"], lifetime, keep_awake)
+                    vm = create_vm(mem, b.get("vcpus", 2 if desktop else DEFAULT_VCPUS), internet, c["name"],
+                                   None if c["admin"] else c["max_vms"], lifetime, keep_awake, image)
                 except ApiError:
                     raise                           # request refused (quota, size): the API is fine
                 except Exception:
@@ -2333,6 +2410,11 @@ class Handler(BaseHTTPRequestHandler):
                         return self._send(200, list_ports(vm))
                     if method == "DELETE" and len(parts) == 4 and parts[3].isdigit():
                         return self._send(200, close_port(vm_id, int(parts[3])))
+                if method == "POST" and parts[2:] == ["desktop"]:
+                    check_free_hours(vm["client"])
+                    return self._send(200, start_desktop(vm_id, vm["client"]))
+                if method == "GET" and parts[2:] == ["screenshot"]:
+                    return self._send(200, desktop_screenshot(vm_id))
                 if method == "POST" and parts[2:] == ["keep_awake"]:
                     return self._send(200, set_keep_awake(vm_id, self._body().get("enabled"), vm["client"]))
                 if method == "POST" and parts[2:] == ["timeout"]:

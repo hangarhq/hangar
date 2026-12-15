@@ -61,6 +61,8 @@ Ask your agent, for example:
 | `write_file` | Writes a text file in the VM (up to about 500 KB). |
 | `set_internet` | Opens or cuts internet access on a live VM. |
 | `expose_port` | Public HTTPS URL to a port of the VM, to show a web app or an API (paid plans). |
+| `open_desktop` | For a VM created with `image: "desktop"`: starts its graphical desktop (XFCE, Chromium) and VS Code in the browser, and returns their URLs (paid plans). |
+| `screenshot` | Screenshot of that desktop, as the user sees it, so the agent can check a UI. |
 | `keep_awake` | Stops a VM from hibernating when no call reaches it, for a long job or an agent running inside (paid plans). Also an option of `create_vm`. |
 | `set_timeout` | Extends (or shortens) the life of a VM: up to 24 hours on paid plans. |
 | `list_vms` | Lists your current VMs, with the time each one has left. |

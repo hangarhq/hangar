@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Hangar MCP server (stdio). No dependencies: line-delimited JSON-RPC on stdin/stdout,
 // and the Hangar API over HTTPS with Node's fetch. Nothing is written to the local disk.
-const VERSION = "0.5.0";
+const VERSION = "0.6.0";
 const DEFAULT_URL = "https://api.usehangar.ai";
 const URL_BASE = (process.env.HANGAR_URL || DEFAULT_URL).replace(/\/+$/, "");
 // Defaults chosen during setup (npx @gethangar/mcp): the agent can still override them per VM.
@@ -131,8 +131,12 @@ const ALL_TOOLS = [
       internet: { type: "boolean", description: `true to allow outbound internet access (pip install, git clone, docker pull). Default: ${DEFAULT_INTERNET}.` },
       timeout: { type: "integer", minimum: 1, maximum: 86400, description: "Seconds before the VM is destroyed (default 1800). Up to 1800 on the free plan, 86400 (24 h) on paid plans." },
       keep_awake: { type: "boolean", description: "true to keep the VM running even when no tool call reaches it, until its timeout: for a long job or an agent left running inside the VM. Without it, a VM hibernates after 10 minutes without a call. Paid plans; billed while awake." },
+      image: { type: "string", enum: ["base", "desktop"], description: "\"desktop\" adds a graphical desktop (XFCE), Chromium and VS Code in the browser (code-server): then call open_desktop to get their URLs. Defaults to 2048 MiB and 2 vCPUs. Paid plans. Default: \"base\"." },
     } },
-    run: (a) => api("POST", "/vms", { mem_mib: a.mem_mib ?? DEFAULT_MEM, internet: a.internet ?? DEFAULT_INTERNET, ...(a.vcpus ? { vcpus: a.vcpus } : {}), ...(a.timeout ? { timeout: a.timeout } : {}), ...(a.keep_awake ? { keep_awake: true } : {}) }),
+    run: (a) => {
+      const desktop = a.image === "desktop";
+      return api("POST", "/vms", { ...(a.mem_mib || !desktop ? { mem_mib: a.mem_mib ?? DEFAULT_MEM } : {}), internet: a.internet ?? DEFAULT_INTERNET, ...(desktop ? { image: "desktop" } : {}), ...(a.vcpus ? { vcpus: a.vcpus } : {}), ...(a.timeout ? { timeout: a.timeout } : {}), ...(a.keep_awake ? { keep_awake: true } : {}) });
+    },
   },
   {
     name: "run_command",
@@ -200,6 +204,32 @@ const ALL_TOOLS = [
     run: (a) => a.close
       ? api("DELETE", `/vms/${encodeURIComponent(a.vm_id)}/ports/${Number(a.port)}`)
       : api("POST", `/vms/${encodeURIComponent(a.vm_id)}/ports`, { port: a.port }),
+  },
+  {
+    name: "open_desktop",
+    short: "open the VM's desktop and IDE in a browser",
+    description: "Starts the graphical desktop of a VM created with image \"desktop\" and returns two public HTTPS URLs: desktop_url " +
+      "(the full desktop with Chromium, in the browser) and ide_url (VS Code in the browser, opened on /root). Give them to the user " +
+      "so they can watch and use what you built, for example an app you started and opened in Chromium. Open apps in the desktop's " +
+      "browser with: DISPLAY=:1 chromium <url> & (run it through run_command). Anyone with a URL can open it. " +
+      "While a URL is open in a browser, the VM stays awake.",
+    inputSchema: { type: "object", additionalProperties: false, required: ["vm_id"], properties: {
+      vm_id: str("Id returned by create_vm (created with image \"desktop\")."),
+    } },
+    run: (a) => api("POST", `/vms/${encodeURIComponent(a.vm_id)}/desktop`, {}),
+  },
+  {
+    name: "screenshot",
+    short: "see the VM's desktop",
+    description: "Returns a screenshot of the desktop of a VM created with image \"desktop\" (after open_desktop), exactly as the user sees it. " +
+      "Use it to check a UI you built or what a browser shows.",
+    inputSchema: { type: "object", additionalProperties: false, required: ["vm_id"], properties: {
+      vm_id: str("Id returned by create_vm."),
+    } },
+    run: async (a) => {
+      const shot = await api("GET", `/vms/${encodeURIComponent(a.vm_id)}/screenshot`);
+      return { mcpContent: [{ type: "image", data: shot.data, mimeType: shot.mime }] };
+    },
   },
   {
     name: "set_timeout",
@@ -279,6 +309,7 @@ async function handle(msg) {
       try {
         if (missing.length) throw new Error(`missing argument(s): ${missing.join(", ")}`);
         const out = await tool.run(args);
+        if (out && out.mcpContent) return reply({ content: out.mcpContent });
         return reply({ content: [{ type: "text", text: JSON.stringify(out, null, 1) }] });
       } catch (e) {
         return reply({ content: [{ type: "text", text: e.message }], isError: true });
