@@ -1,10 +1,10 @@
-"""Clés API par client, isolation entre clients, quotas de VM simultanées, CLI."""
+"""Per-client API keys, isolation between clients, concurrent VM quotas, CLI."""
 import sqlite3
 
 import pytest
 
 import microvm_api as api
-from test_http import call, server  # noqa: F401  (fixture réutilisée)
+from test_http import call, server  # noqa: F401  (reused fixture)
 
 
 @pytest.fixture
@@ -37,7 +37,7 @@ def test_http_requires_valid_key(server, token):  # noqa: F811
 
 def test_duplicate_and_invalid_client_names(host):
     api.add_client("acme")
-    with pytest.raises(ValueError, match="existe"):
+    with pytest.raises(ValueError, match="already exists"):
         api.add_client("acme")
     for bad in ("", "a b", "x" * 65, "é/../"):
         with pytest.raises(ValueError):
@@ -57,7 +57,7 @@ def test_clients_only_see_their_vms(server, keys):  # noqa: F811
                                ("POST", f"/vms/{b}/pause", None), ("POST", f"/vms/{b}/hibernate", None),
                                ("POST", f"/vms/{b}/resume", None), ("DELETE", f"/vms/{b}", None)):
         assert call(server, method, path, body, token=keys["acme"]) == (404, {"error": "unknown vm"})
-    assert api.VMS[b]["state"] == "running"          # rien n'a été touché
+    assert api.VMS[b]["state"] == "running"          # nothing was touched
     assert sorted(v["id"] for v in call(server, "GET", "/vms", token=keys["ops"])[1]) == sorted([a, b])
     assert call(server, "DELETE", f"/vms/{b}", token=keys["ops"])[0] == 200
 
@@ -66,9 +66,9 @@ def test_quota_of_simultaneous_vms(server, keys):  # noqa: F811
     ids = [call(server, "POST", "/vms", {}, token=keys["acme"])[1]["id"] for _ in range(2)]
     s, err = call(server, "POST", "/vms", {}, token=keys["acme"])
     assert s == 429 and "2 VM" in err["error"]
-    assert call(server, "POST", "/vms", {}, token=keys["beta"])[0] == 201   # quota par client
+    assert call(server, "POST", "/vms", {}, token=keys["beta"])[0] == 201   # per-client quota
     call(server, "POST", f"/vms/{ids[0]}/hibernate", token=keys["acme"])
-    assert call(server, "POST", "/vms", {}, token=keys["acme"])[0] == 429   # une VM hibernée compte
+    assert call(server, "POST", "/vms", {}, token=keys["acme"])[0] == 429   # a hibernated VM counts
     call(server, "DELETE", f"/vms/{ids[0]}", token=keys["acme"])
     assert call(server, "POST", "/vms", {}, token=keys["acme"])[0] == 201
 
@@ -111,7 +111,7 @@ def test_quota_change_rotate_and_revoke(server, keys):  # noqa: F811
     assert call(server, "GET", "/me", token=new)[0] == 200
     api.revoke_client("beta")
     assert call(server, "GET", "/me", token=new)[0] == 401
-    with pytest.raises(ValueError, match="inconnu"):
+    with pytest.raises(ValueError, match="unknown client"):
         api.revoke_client("personne")
 
 
@@ -125,6 +125,6 @@ def test_cli(host, capsys):
     api.main(["client", "revoke", "ops"])
     api.main(["client", "list"])
     out = capsys.readouterr().out
-    assert "acme" in out and "7 VM" in out and "révoqué" in out
-    with pytest.raises(SystemExit, match="existe"):
+    assert "acme" in out and "7 VM" in out and "revoked" in out
+    with pytest.raises(SystemExit, match="already exists"):
         api.main(["client", "add", "acme"])

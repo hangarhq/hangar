@@ -1,4 +1,4 @@
-"""URL d'aperçu : ouverture d'un port, résolution par Caddy (/_preview/auth), réveil, fermeture, cloisonnement."""
+"""Preview URLs: opening a port, resolution by Caddy (/_preview/auth), wake-up, closing, isolation."""
 import http.client
 
 import pytest

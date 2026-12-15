@@ -1,4 +1,4 @@
-"""Couche HTTP : routage, validation des entrées, codes d'erreur."""
+"""HTTP layer: routing, input validation, error codes."""
 import http.client
 import json
 import threading
@@ -92,7 +92,7 @@ def test_conflict_when_booting(server, host):
 
 
 def raw_request(server, head):
-    """Requête écrite à la main, pour envoyer des en-têtes que http.client refuserait de produire."""
+    """Hand-written request, to send headers that http.client would refuse to produce."""
     import socket
     with socket.create_connection(("127.0.0.1", server.port), timeout=5) as s:
         s.sendall(head.encode())
@@ -104,7 +104,7 @@ def raw_request(server, head):
 
 @pytest.mark.parametrize("length, status", [("abc", 400), ("-5", 400), (str(50 * 2**20), 413)])
 def test_content_length_is_checked_before_reading(server, length, status):
-    # Sans contrôle : exception hors du routeur (connexion coupée) ou lecture de 50 Mio en mémoire.
+    # Without a check: exception outside the router (connection dropped) or 50 MiB read into memory.
     head = f"POST /vms HTTP/1.1\r\nHost: x\r\nAuthorization: Bearer {server.key}\r\nContent-Length: {length}\r\n\r\n"
     assert raw_request(server, head)[0] == status
     assert api.VMS == {}
@@ -112,7 +112,7 @@ def test_content_length_is_checked_before_reading(server, length, status):
 
 @pytest.mark.parametrize("value", ["false", "true", 1, None])
 def test_internet_must_be_a_boolean(server, host, value):
-    # bool("false") vaut True : une chaîne aurait ouvert Internet à une VM qui le voulait coupé.
+    # bool("false") is True: a string would have opened the Internet to a VM that wanted it cut off.
     assert call(server, "POST", "/vms", {"internet": value})[0] == 400
     assert host.cmds("nft") == []
 
@@ -127,19 +127,19 @@ def test_exec_binary_output_does_not_fail(server, host):
 def test_internal_errors_are_logged_without_the_command(server, host, capfd):
     vid = call(server, "POST", "/vms", {})[1]["id"]
     call(server, "POST", f"/vms/{vid}/pause")
-    host.fcs()[0].stop()                      # Firecracker ne répond plus : la reprise échoue
+    host.fcs()[0].stop()                      # Firecracker no longer responds: resume fails
     s, _ = call(server, "POST", f"/vms/{vid}/exec", {"cmd": "echo SECRET-CLIENT"})
     assert s == 500
     printed = capfd.readouterr()
-    assert "erreur 500 POST" in printed.out and "SECRET-CLIENT" not in printed.out + printed.err
+    assert "error 500 POST" in printed.out and "SECRET-CLIENT" not in printed.out + printed.err
 
 
 def test_admin_stats_is_admin_only_and_has_no_vm_content(server, host, monkeypatch, tmp_path):
     admin = api.add_client("ops", admin=True)
     vid = call(server, "POST", "/vms", {"mem_mib": 512})[1]["id"]
-    assert call(server, "GET", "/admin/stats")[0] == 403                 # clé d'un client ordinaire
+    assert call(server, "GET", "/admin/stats")[0] == 403                 # an ordinary client's key
     assert call(server, "GET", "/admin/stats", token="mvm_faux")[0] == 401
-    # /proc simulé : mémoire de l'hôte et mémoire réelle du Firecracker de la VM.
+    # Simulated /proc: host memory and actual memory of the VM's Firecracker.
     proc = tmp_path / "proc"
     proc.mkdir()
     (proc / "meminfo").write_text("MemTotal:       131072000 kB\nMemFree: 1 kB\nMemAvailable:   104857600 kB\n")
@@ -158,12 +158,12 @@ def test_admin_stats_is_admin_only_and_has_no_vm_content(server, host, monkeypat
     assert vm["id"] == vid and vm["rss_mib"] == 200 and vm["cpu_usec"] > 0 and vm["client"] == "test"
     assert {c["name"]: c["vms"] for c in d["clients"]} == {"ops": 0, "test": 1}
     assert all(c["email"] is None and c["created"] for c in d["clients"])
-    con = api.db()                                                       # client venu de l'inscription libre
+    con = api.db()                                                       # client from open signup
     con.execute("INSERT INTO signups (token_sha256, email, lang, created, used, client) VALUES ('h', 'a@example.org', 'en', 1, 2, 'test')")
     con.commit(); con.close()
     emails = {c["name"]: c["email"] for c in call(server, "GET", "/admin/stats", token=admin)[1]["clients"]}
     assert emails == {"ops": None, "test": "a@example.org"}
-    assert not {"ip", "dir", "api_sock", "proc"} & set(vm) - {"ip"}       # rien d'interne à l'hôte
+    assert not {"ip", "dir", "api_sock", "proc"} & set(vm) - {"ip"}       # nothing internal to the host
     call(server, "POST", f"/vms/{vid}/hibernate")
     assert call(server, "GET", "/admin/stats", token=admin)[1]["vms"][0]["rss_mib"] == 0
 
@@ -171,7 +171,7 @@ def test_admin_stats_is_admin_only_and_has_no_vm_content(server, host, monkeypat
 def test_dashboard_page_is_static_and_holds_no_secret(server):
     import http.client
     conn = http.client.HTTPConnection("127.0.0.1", server.port, timeout=5)
-    conn.request("GET", "/dash")                    # sans clé : la page ne contient aucune donnée
+    conn.request("GET", "/dash")                    # without a key: the page contains no data
     r = conn.getresponse()
     body = r.read().decode()
     assert r.status == 200 and r.getheader("Content-Type").startswith("text/html")
@@ -181,7 +181,7 @@ def test_dashboard_page_is_static_and_holds_no_secret(server):
     assert "http://" not in body.replace("http://www.w3.org/2000/svg", "") and "https://" not in body
 
 
-# ---------- Liste d'attente ----------
+# ---------- Waitlist ----------
 def post_waitlist(server, body, origin="https://usehangar.ai", method="POST"):
     conn = http.client.HTTPConnection("127.0.0.1", server.port, timeout=10)
     conn.request(method, "/waitlist", json.dumps(body) if body is not None else None,
@@ -197,7 +197,7 @@ def test_waitlist_stores_email_without_key(server, monkeypatch):
     status, out, headers = post_waitlist(server, {"email": "  Ada@Example.org ", "source": "home"})
     assert (status, out) == (200, {"ok": True})
     assert headers["Access-Control-Allow-Origin"] == "https://usehangar.ai"
-    assert post_waitlist(server, {"email": "ada@example.org"})[0] == 200      # doublon : même réponse
+    assert post_waitlist(server, {"email": "ada@example.org"})[0] == 200      # duplicate: same response
     rows = api.list_waitlist()
     assert [(r["email"], r["source"], r["plan"], r["lang"]) for r in rows] == [("ada@example.org", "home", "free", "en")]
 
@@ -237,7 +237,7 @@ def test_waitlist_rejects_invalid_email(server, monkeypatch, email):
 def test_waitlist_rate_limit_honeypot_and_cors(server, monkeypatch):
     monkeypatch.setattr(api, "_WAITLIST_HITS", {})
     assert post_waitlist(server, {"email": "robot@example.org", "website": "http://spam"})[0] == 200
-    assert api.list_waitlist() == []                                           # champ piège : rien d'enregistré
+    assert api.list_waitlist() == []                                           # honeypot field: nothing recorded
     status, _, headers = post_waitlist(server, {"email": "b@example.org"}, origin="https://ailleurs.example")
     assert status == 200 and "Access-Control-Allow-Origin" not in headers
     assert post_waitlist(server, None, method="OPTIONS")[0] == 200

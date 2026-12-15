@@ -1,4 +1,4 @@
-"""Passerelle d'inférence : catalogue, relais (normal et en flux), budget, et rien du contenu n'est stocké."""
+"""Inference gateway: catalog, relay (regular and streaming), budget, and no content is stored."""
 import http.client
 import json
 import threading
@@ -80,7 +80,7 @@ def test_closed_without_upstream_key(server, monkeypatch):  # noqa: F811
 def test_models_public_and_filtered(server, upstream):  # noqa: F811
     s, out = call(server, "GET", "/v1/models", token="")
     assert s == 200
-    assert [m["id"] for m in out["data"]] == ["good-model"]          # liste blanche ∩ catalogue
+    assert [m["id"] for m in out["data"]] == ["good-model"]          # allowlist ∩ catalog
     assert out["data"][0]["pricing"]["prompt_per_million"] == 1.0
     assert out["data"][0]["pricing"]["completion_per_million"] == 2.0
 
@@ -95,7 +95,7 @@ def test_chat_relays_and_counts(server, upstream):  # noqa: F811
     s, out = chat(server, SECRET)
     assert s == 200 and out["choices"][0]["message"]["content"] == "ok"
     headers, body = SEEN[0]
-    assert headers["Authorization"] == "Bearer up-key"               # notre clé, jamais celle du client
+    assert headers["Authorization"] == "Bearer up-key"               # our key, never the client's
     assert body["messages"][0]["content"] == SECRET
     [u] = api.inference_usage("test")
     assert (u["requests"], u["prompt_tokens"], u["completion_tokens"]) == (1, 100, 50)
@@ -133,7 +133,7 @@ def test_upstream_rate_limit_passed_on(server, upstream):  # noqa: F811
 
 def test_budget_blocks_until_next_month(server, upstream, monkeypatch):  # noqa: F811
     monkeypatch.setattr(api, "INFERENCE_BUDGET_PRO_USD", 0.0001)
-    assert chat(server)[0] == 200                                     # 0,0002 USD dépensés
+    assert chat(server)[0] == 200                                     # 0.0002 USD spent
     s, out = chat(server)
     assert s == 402 and "budget" in out["error"]["message"]
     assert len(SEEN) == 1

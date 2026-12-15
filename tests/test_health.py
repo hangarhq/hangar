@@ -1,4 +1,4 @@
-"""État public de l'API des VM (page de statut du site)."""
+"""Public health of the VM API (the site's status page)."""
 import http.client
 import json
 
@@ -47,11 +47,11 @@ def test_health_degrades_when_images_are_missing_or_lifecycle_stops(server, monk
 
 def test_health_reports_a_failed_boot_but_not_a_refused_request(server, monkeypatch, tmp_path, host):
     ready(monkeypatch, tmp_path)
-    assert call(server, "POST", "/vms", {"mem_mib": 1})[0] == 400              # demande invalide : l'API va bien
+    assert call(server, "POST", "/vms", {"mem_mib": 1})[0] == 400              # invalid request: the API is fine
     assert health(server)[0] == 200
     host.ssh_up = False
     monkeypatch.setattr(api, "BOOT_TIMEOUT_S", 0.2)
-    assert call(server, "POST", "/vms", {})[0] == 500                           # la VM ne démarre pas
+    assert call(server, "POST", "/vms", {})[0] == 500                           # the VM does not start
     assert health(server)[1]["checks"]["last_boot"] is False
     host.ssh_up = True
     assert call(server, "POST", "/vms", {})[0] == 201
@@ -61,7 +61,7 @@ def test_health_reports_a_failed_boot_but_not_a_refused_request(server, monkeypa
 def test_public_health_is_a_single_word(server, monkeypatch, tmp_path):
     ready(monkeypatch, tmp_path)
     assert health(server, "public")[1] == {"status": "ok"}
-    assert health(server, server.key)[1] == {"status": "ok"}                   # une clé client n'en voit pas plus
+    assert health(server, server.key)[1] == {"status": "ok"}                   # a client key sees no more than that
     monkeypatch.setattr(api, "KERNEL", str(tmp_path / "absent"))
     status, out, _ = health(server, "public")
     assert status == 503 and out == {"status": "degraded"}

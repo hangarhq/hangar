@@ -10,7 +10,7 @@ This repository is the whole thing: the control plane (one Python file, standard
 
 ![Hangar in a terminal: guided setup, then Claude Code running a test suite in a microVM](demo/hangar-demo.gif)
 
-Version française : [README.fr.md](README.fr.md). Code comments are in French.
+Read this in French: [README.fr.md](README.fr.md).
 
 ## What a sandbox is
 

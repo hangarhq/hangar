@@ -1,4 +1,4 @@
-"""Durée de vie réglable d'une VM : timeout à la création, prolongation, plafond par plan."""
+"""Configurable VM lifetime: timeout at creation, extension, per-plan cap."""
 import pytest
 
 import microvm_api as api
@@ -84,7 +84,7 @@ def test_destroyed_vm_cannot_be_extended(server):
     assert call(server, "POST", f"/vms/{vid}/timeout", {"timeout": 60})[0] == 404
 
 
-# ---------- keep_awake : pas d'hibernation faute d'appels API (agent autonome dans la VM) ----------
+# ---------- keep_awake: no hibernation for lack of API calls (autonomous agent inside the VM) ----------
 def test_keep_awake_vm_never_hibernates_until_its_end(server, clock):
     s, vm = call(server, "POST", "/vms", {"keep_awake": True, "timeout": 7200})
     assert s == 201 and vm["keep_awake"] is True
@@ -93,7 +93,7 @@ def test_keep_awake_vm_never_hibernates_until_its_end(server, clock):
     assert api.VMS[vm["id"]]["state"] == "running"
     clock.advance(7200)
     api.reap_once()
-    assert vm["id"] not in api.VMS                     # détruite à son terme, comme les autres
+    assert vm["id"] not in api.VMS                     # destroyed when its time is up, like the others
 
 
 def test_default_vm_still_hibernates(server, clock):

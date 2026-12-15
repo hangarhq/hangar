@@ -1,4 +1,4 @@
-"""Facturation Stripe : page de paiement, portail, webhook signé qui ajuste le plan et le quota."""
+"""Stripe billing: checkout page, portal, signed webhook that adjusts the plan and quota."""
 import hashlib
 import hmac
 import http.client
@@ -12,15 +12,18 @@ from test_http import call, server  # noqa: F401  (fixture)
 
 WHSEC = "whsec_test"
 STATE = {"packs": 0}
+MODES = []      # Stripe mode of each call (True = test account)
 
 
 @pytest.fixture
 def stripe(monkeypatch):
     calls = []
     STATE["packs"] = 0
+    MODES.clear()
 
-    def fake(method, path, params=None):
+    def fake(method, path, params=None, test=False):
         calls.append((method, path, params))
+        MODES.append(test)
         if path == "/checkout/sessions":
             return {"url": "https://checkout.stripe.test/s"}
         if path == "/billing_portal/sessions":
@@ -129,9 +132,9 @@ def test_subscription_lifts_free_limits_then_cancel_restores_them(server, stripe
     s, vm = call(server, "POST", "/vms", {"mem_mib": 2048, "internet": True}, token=free_key)
     assert s == 201
     call(server, "DELETE", f"/vms/{vm['id']}", token=free_key)
-    # Déjà abonné : pas de second abonnement, le nombre de packs change sur l'abonnement existant.
+    # Already subscribed: no second subscription, the pack count changes on the existing one.
     stripe.clear()
-    STATE["packs"] = 1                           # ce que Stripe sait de l'abonnement : 1 pack
+    STATE["packs"] = 1                           # what Stripe knows about the subscription: 1 pack
     s, out, _ = post(server, "/billing/checkout", {"packs": 3}, {"Authorization": f"Bearer {free_key}"})
     assert s == 200 and out["updated"] is True
     assert ("POST", "/subscription_items/si_pack", {"quantity": 3, "proration_behavior": "always_invoice"}) in stripe

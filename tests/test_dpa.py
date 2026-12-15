@@ -1,8 +1,8 @@
-"""Accord de sous-traitance (DPA) : version publique, acceptation datée par client, rien d'écrasé."""
+"""Data processing agreement (DPA): public version, dated acceptance per client, nothing overwritten."""
 import pytest
 
 import microvm_api as api
-from test_http import call, server  # noqa: F401  (fixture réutilisée)
+from test_http import call, server  # noqa: F401  (reused fixture)
 
 
 @pytest.fixture(autouse=True)

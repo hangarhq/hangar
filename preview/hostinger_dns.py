@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
-"""Hooks certbot pour le défi DNS-01 du certificat *.vm.usehangar.ai, par l'API DNS de Hostinger.
+"""Certbot hooks for the DNS-01 challenge of the *.vm.usehangar.ai certificate, using the Hostinger DNS API.
 
-À utiliser quand le registraire ne permet pas de déléguer _acme-challenge par un NS
-(voir acme_dns.py pour la variante déléguée). L'enregistrement TXT est ajouté par l'API,
-puis on attend qu'il soit servi par les serveurs faisant autorité (requêtes en TCP).
+Use this when the registrar does not allow delegating _acme-challenge via an NS record
+(see acme_dns.py for the delegated variant). The TXT record is added through the API,
+then we wait until the authoritative servers serve it (queries over TCP).
 
-Le jeton d'API est lu dans HOSTINGER_TOKEN_FILE (défaut /etc/hangar/hostinger.token,
-root:root, mode 600). Il n'est jamais affiché ni journalisé.
+The API token is read from HOSTINGER_TOKEN_FILE (default /etc/hangar/hostinger.token,
+root:root, mode 600). It is never printed or logged.
 
-Émission :
+Issuance:
     sudo certbot certonly --manual --preferred-challenges dns -d '*.vm.usehangar.ai' \\
       --manual-auth-hook '/usr/bin/python3 /home/ubuntu/vm-host/preview/hostinger_dns.py auth' \\
       --manual-cleanup-hook '/usr/bin/python3 /home/ubuntu/vm-host/preview/hostinger_dns.py cleanup' \\
@@ -30,10 +30,10 @@ WAIT_S = int(os.environ.get("HOSTINGER_WAIT_S", 300))
 
 
 def record_name(domain):
-    # *.vm.usehangar.ai -> _acme-challenge.vm (nom relatif à la zone)
+    # *.vm.usehangar.ai -> _acme-challenge.vm (name relative to the zone)
     domain = domain.lstrip("*.").rstrip(".")
     if not domain.endswith("." + ZONE):
-        sys.exit(f"{domain} n'est pas dans la zone {ZONE}")
+        sys.exit(f"{domain} is not in zone {ZONE}")
     return "_acme-challenge." + domain[: -len(ZONE) - 1]
 
 
@@ -48,8 +48,8 @@ def call(method, path, body):
         with urllib.request.urlopen(req, timeout=30) as r:
             return r.status
     except urllib.error.HTTPError as e:
-        # Le corps d'erreur peut être affiché : il ne contient pas le jeton.
-        sys.exit(f"API Hostinger {method} {path or '/'} : HTTP {e.code} {e.read()[:300]!r}")
+        # The error body is safe to print: it does not contain the token.
+        sys.exit(f"Hostinger API {method} {path or '/'}: HTTP {e.code} {e.read()[:300]!r}")
 
 
 def served_everywhere(fqdn, value):
@@ -72,7 +72,7 @@ def auth():
             time.sleep(5)
             return
         time.sleep(10)
-    sys.exit(f"{fqdn} TXT n'est pas servi après {WAIT_S} s")
+    sys.exit(f"{fqdn} TXT still not served after {WAIT_S} s")
 
 
 def cleanup():
@@ -83,4 +83,4 @@ def cleanup():
 if __name__ == "__main__":
     cmd = sys.argv[1] if len(sys.argv) > 1 else ""
     {"auth": auth, "cleanup": cleanup}.get(
-        cmd, lambda: sys.exit("usage : hostinger_dns.py auth|cleanup"))()
+        cmd, lambda: sys.exit("usage: hostinger_dns.py auth|cleanup"))()

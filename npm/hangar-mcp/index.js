@@ -31,7 +31,7 @@ async function api(method, path, body, timeoutS = 120) {
   if (!res.ok) {
     const hint = res.status === 401 ? " Unknown or revoked API key."
       : res.status === 429 ? " Destroy a VM you no longer need (destroy_vm), then retry."
-      : res.status === 503 && /ne répond plus/.test(data.error || "") ? " The VM no longer answers (saturated or crashed from inside): destroy it and create a new one."
+      : res.status === 503 && /no longer respond|ne r.pond plus/.test(data.error || "") ? " The VM no longer answers (saturated or crashed from inside): destroy it and create a new one."
       : res.status === 404 ? " The VM may have been destroyed (its lifetime ran out; 30 minutes unless extended with set_timeout): create a new one."
       : "";
     throw new Error(`Hangar ${res.status}: ${data.error || "error"}.${hint}`);

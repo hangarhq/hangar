@@ -1,9 +1,9 @@
-"""Hôte simulé pour tester microvm_api.py sans KVM ni root.
+"""Simulated host for testing microvm_api.py without KVM or root.
 
-- `ip`, `nft`, `cp`, `ssh` : interceptés au niveau de subprocess.run (commandes enregistrées).
-- Firecracker : subprocess.Popen lance un faux processus qui sert l'API Firecracker sur un vrai
-  socket Unix (serveur HTTP en thread), si bien que le vrai code client (fc_call) est exercé.
-- Démarrage SSH : socket.create_connection répond pour les IP 10.200.x.x des VM démarrées.
+- `ip`, `nft`, `cp`, `ssh`: intercepted at subprocess.run (commands are recorded).
+- Firecracker: subprocess.Popen starts a fake process that serves the Firecracker API on a real
+  Unix socket (HTTP server in a thread), so the real client code (fc_call) is exercised.
+- SSH startup: socket.create_connection answers for the 10.200.x.x IPs of started VMs.
 """
 import http.server
 import json
@@ -19,7 +19,7 @@ import threading
 import pytest
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-# Chemins courts : un socket Unix est limité à ~104 caractères sous macOS.
+# Short paths: a Unix socket path is limited to ~104 characters on macOS.
 os.environ["WORKDIR"] = tempfile.mkdtemp(prefix="mvm", dir="/tmp")
 sys.path.insert(0, ROOT)
 
@@ -29,11 +29,11 @@ _real_create_connection = socket.create_connection
 
 
 class FakeFirecracker:
-    """État d'une VM tel que Firecracker le verrait, servi sur le socket Unix de l'API."""
+    """A VM's state as Firecracker would see it, served on the API's Unix socket."""
 
     def __init__(self, host, api_sock, config_file, root=""):
         self.host = host
-        self.root = root            # chroot du jailer : les chemins reçus sont relatifs à ce dossier
+        self.root = root            # jailer chroot: received paths are relative to this directory
         self.api_sock = self.path(api_sock)
         self.calls = []
         self.mapped_mem = None
@@ -41,10 +41,10 @@ class FakeFirecracker:
         if config_file:
             with open(self.path(config_file)) as f:
                 self.config = json.load(f)
-            # Comme le vrai Firecracker : noyau et disque doivent être visibles depuis son système de fichiers.
+            # Like the real Firecracker: kernel and disk must be visible from its filesystem.
             for p in (self.config["boot-source"]["kernel_image_path"],
                       self.config["drives"][0]["path_on_host"]):
-                assert os.path.exists(self.path(p)), f"introuvable depuis Firecracker : {p}"
+                assert os.path.exists(self.path(p)), f"not found from Firecracker: {p}"
             args = self.config["boot-source"]["boot_args"]
             self.ip = args.split("fcip=")[1].split(",")[0]
             self.state = "Running"
@@ -75,7 +75,7 @@ class FakeFirecracker:
 
             def get_request(self):
                 conn, _ = super().get_request()
-                return conn, ("unix", 0)   # BaseHTTPRequestHandler attend un couple (hôte, port)
+                return conn, ("unix", 0)   # BaseHTTPRequestHandler expects a (host, port) pair
 
         self.server = S(self.api_sock, H)
         self.thread = threading.Thread(target=self.server.serve_forever, args=(0.01,), daemon=True)
@@ -90,7 +90,7 @@ class FakeFirecracker:
     def handle(self, method, path, body):
         if self.host.fail_next.get(path):
             self.host.fail_next[path] -= 1
-            return 400, "échec simulé"
+            return 400, "simulated failure"
         if method == "PATCH" and path == "/vm":
             want = body.get("state")
             if want == "Paused" and self.state == "Running":
@@ -99,13 +99,13 @@ class FakeFirecracker:
             if want == "Resumed" and self.state == "Paused":
                 self.state = "Running"
                 return 204, None
-            return 400, f"transition invalide {self.state} -> {want}"
+            return 400, f"invalid transition {self.state} -> {want}"
         if method == "PUT" and path == "/snapshot/create":
             if self.state != "Paused":
-                return 400, "la VM doit être en pause"
+                return 400, "the VM must be paused"
             if self.path(body["mem_file_path"]) == self.mapped_mem:
-                # Le vrai Firecracker corromprait la VM en réécrivant le fichier mémoire projeté.
-                return 400, "écrasement du fichier mémoire en cours d'utilisation"
+                # The real Firecracker would corrupt the VM by rewriting the mapped memory file.
+                return 400, "overwriting a memory file in use"
             with open(self.path(body["snapshot_path"]), "w") as f:
                 json.dump({"ip": self.ip}, f)
             with open(self.path(body["mem_file_path"]), "wb") as f:
@@ -113,20 +113,20 @@ class FakeFirecracker:
             return 204, None
         if method == "PUT" and path == "/snapshot/load":
             if self.state != "NotStarted":
-                return 400, "snapshot/load seulement avant le démarrage"
+                return 400, "snapshot/load only before boot"
             mem = self.path(body["mem_backend"]["backend_path"])
             snap = self.path(body["snapshot_path"])
             if not (os.path.exists(snap) and os.path.exists(mem)):
-                return 400, "fichiers de snapshot absents"
+                return 400, "snapshot files missing"
             with open(snap) as f:
                 self.ip = json.load(f)["ip"]
             self.mapped_mem = mem
             self.state = "Running" if body.get("resume_vm") else "Paused"
             return 204, None
-        return 400, f"route non simulée {method} {path}"
+        return 400, f"unsimulated route {method} {path}"
 
     def stop(self):
-        # Comme un vrai kill : le fichier du socket reste sur le disque.
+        # Like a real kill: the socket file stays on disk.
         self.server.shutdown()
         self.server.server_close()
         self.state = "Dead"
@@ -159,18 +159,18 @@ class FakeProc:
 
 class FakeHost:
     def __init__(self):
-        self.commands = []          # toutes les commandes subprocess.run
-        self.popens = []            # argv de chaque Popen
+        self.commands = []          # every subprocess.run command
+        self.popens = []            # argv of each Popen
         self.procs = []
-        self.fail_cmd = None        # préfixe d'argv qui doit échouer
-        self.fail_next = {}         # route Firecracker -> nombre d'échecs à simuler
+        self.fail_cmd = None        # argv prefix that must fail
+        self.fail_next = {}         # Firecracker route -> number of failures to simulate
         self.ssh_up = True
         self.ssh_result = (0, "42\n", "")
         self.jailer_runs = []
-        self.stdin_inputs = []      # (début d'argv, octets reçus sur stdin) : clés des volumes chiffrés
-        self.mappings = {}          # volumes dm-crypt ouverts : nom -> fichier support
+        self.stdin_inputs = []      # (argv start, bytes received on stdin): encrypted volume keys
+        self.mappings = {}          # open dm-crypt volumes: name -> backing file
         self.mounts = set()
-        self.cgroups = {}           # dossier cgroup -> valeurs écrites par le jailer
+        self.cgroups = {}           # cgroup directory -> values written by the jailer
 
     def fcs(self):
         return [p.fc for p in self.procs if p.returncode is None and p.fc]
@@ -189,14 +189,14 @@ class FakeHost:
             self.stdin_inputs.append((args[:2], input))
         if self.fail_cmd and args[:len(self.fail_cmd)] == self.fail_cmd:
             if check:
-                raise subprocess.CalledProcessError(1, args, b"", b"erreur simulee")
-            return subprocess.CompletedProcess(args, 1, b"", b"erreur simulee")
+                raise subprocess.CalledProcessError(1, args, b"", b"simulated error")
+            return subprocess.CompletedProcess(args, 1, b"", b"simulated error")
         if args[0] == "cp":
             src, dst = args[-2], args[-1]
             with open(dst, "wb") as f:
                 f.write(b"rootfs")
         if args[:2] == ["cryptsetup", "open"] and not (self.fail_cmd and args[:2] == self.fail_cmd[:2]):
-            assert input is not None and len(input) == 64, "clé attendue sur stdin"
+            assert input is not None and len(input) == 64, "key expected on stdin"
             self.mappings[args[-1]] = args[-2]
         if args[:2] == ["cryptsetup", "close"]:
             self.mappings.pop(args[2], None)
@@ -222,7 +222,7 @@ class FakeHost:
         root = ""
         if argv[0] == api.JAILER_BIN:
             root = self.fake_jailer(argv)
-            if root is None:                       # le jailer échoue et s'arrête aussitôt
+            if root is None:                       # the jailer fails and exits immediately
                 proc = FakeProc(None, returncode=1)
                 self.procs.append(proc)
                 return proc
@@ -234,13 +234,13 @@ class FakeHost:
         return proc
 
     def fake_jailer(self, argv):
-        """Ce que fait le vrai jailer avant d'exécuter Firecracker dans le chroot."""
+        """What the real jailer does before running Firecracker in the chroot."""
         opt = {argv[i]: argv[i + 1] for i in range(1, argv.index("--"), 2)}
         root = f"{opt['--chroot-base-dir']}/{os.path.basename(opt['--exec-file'])}/{opt['--id']}/root"
-        assert os.path.isdir(root), "le chroot doit être préparé avant le jailer"
+        assert os.path.isdir(root), "the chroot must be prepared before the jailer"
         exe = os.path.basename(opt["--exec-file"])
         if os.path.exists(f"{root}/dev/kvm") or os.path.exists(f"{root}/{exe}.pid"):
-            return None                            # mknod ou fichier pid : File exists
+            return None                            # mknod or pid file: File exists
         with open(f"{root}/{exe}.pid", "w") as f:
             f.write("1234")
         os.makedirs(f"{root}/dev/net")
@@ -248,13 +248,13 @@ class FakeHost:
             open(f"{root}/{node}", "w").close()
         open(f"{root}/{os.path.basename(opt['--exec-file'])}", "w").close()
         cg = f"{api.CGROUP_ROOT}/{opt['--parent-cgroup']}/{opt['--id']}"
-        os.makedirs(cg, exist_ok=True)   # vide : un vrai cgroup se supprime par rmdir malgré ses fichiers
+        os.makedirs(cg, exist_ok=True)   # empty: a real cgroup is removed with rmdir despite its files
         key, value = opt["--cgroup"].split("=", 1)
         self.cgroups[cg] = {key: value}
         self.jailer_runs.append(opt)
         return root
 
-    # -- socket.create_connection (attente SSH) --
+    # -- socket.create_connection (waiting for SSH) --
     def create_connection(self, address, timeout=None, *a, **kw):
         host, port = address
         if not host.startswith("10.200."):
@@ -304,7 +304,7 @@ def host(monkeypatch, clock):
     monkeypatch.setattr(api.socket, "create_connection", h.create_connection)
     monkeypatch.setattr(api, "KERNEL", f"{workdir}/images/vmlinux")
     monkeypatch.setattr(api, "BASE_ROOTFS", f"{workdir}/images/rootfs.ext4")
-    monkeypatch.setattr(api, "ZDR", False)       # activé explicitement dans test_zdr.py
+    monkeypatch.setattr(api, "ZDR", False)       # enabled explicitly in test_zdr.py
     monkeypatch.setattr(api, "CRYPT_DIR", f"{workdir}/crypt")
     monkeypatch.setattr(api, "DEV_MAPPER", f"{workdir}/mapper")
     monkeypatch.setattr(api, "JAILER_CHROOT_BASE", f"{workdir}/jail")
@@ -314,7 +314,7 @@ def host(monkeypatch, clock):
     with open(api.KERNEL, "wb") as f:
         f.write(b"vmlinux")
     with open(api.BASE_ROOTFS, "wb") as f:
-        f.truncate(2 * 2**30)                    # 2 Gio, creux
+        f.truncate(2 * 2**30)                    # 2 GiB, sparse
     api.VMS.clear()
     api.PENDING.clear()
     yield h

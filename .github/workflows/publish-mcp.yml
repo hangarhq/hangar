@@ -1,5 +1,5 @@
-# Publie @gethangar/mcp sur npm, lancé à la main depuis l'onglet Actions de GitHub.
-# Authentification par « trusted publishing » (OIDC) : aucun jeton npm stocké dans le dépôt.
+# Publishes @gethangar/mcp to npm, triggered manually from the GitHub Actions tab.
+# Authenticates with "trusted publishing" (OIDC): no npm token is stored in the repo.
 name: Publish MCP
 on:
   workflow_dispatch:

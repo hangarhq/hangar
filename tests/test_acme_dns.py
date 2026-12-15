@@ -1,4 +1,4 @@
-"""Serveur DNS de validation du certificat des URL d'aperçu : ne répond qu'au nom du défi."""
+"""DNS server for validating the preview URL certificate: answers only for the challenge name."""
 import os
 import struct
 import sys

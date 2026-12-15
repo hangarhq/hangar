@@ -1,78 +1,79 @@
 #!/usr/bin/env python3
-"""API minimale de micro VM Firecracker (POC).
+"""Minimal Firecracker microVM API (POC).
 
-Clés API (une par client, stockées hachées dans la base SQLite) :
-  sudo python3 microvm_api.py client add acme --max-vms 5     # affiche la clé une seule fois
-  sudo python3 microvm_api.py client add ops --admin           # voit et gère toutes les VM
-  sudo python3 microvm_api.py client list | quota acme 10 | rotate acme | revoke acme
+API keys (one per client, stored hashed in the SQLite database):
+  sudo python3 microvm_api.py client add acme --max-vms 5     # prints the key only once
+  sudo python3 microvm_api.py client add ops --admin           # sees and manages all VMs
+  sudo python3 microvm_api.py client list | quota acme 10 | rotate acme | revoke acme | bench-revoke
 
-Lancer en root sur l'hôte :  sudo python3 microvm_api.py
-Écoute sur 127.0.0.1:8080 par défaut (MICROVM_LISTEN=0.0.0.0:8080 pour l'exposer).
+Run as root on the host:  sudo python3 microvm_api.py
+Listens on 127.0.0.1:8080 by default (MICROVM_LISTEN=0.0.0.0:8080 to expose it).
 
-Routes (en-tête obligatoire : Authorization: Bearer <clé API du client>)
-Un client ne voit que ses VM ; un client admin voit tout et n'a pas de quota par client.
-  GET    /me                  client, quota, VM en cours
-  POST   /vms                 {"mem_mib":1024,"vcpus":1,"internet":false,"timeout":1800}  -> crée et démarre
-  POST   /vms/<id>/internet   {"enabled":true}                             -> ouvre ou coupe l'accès sortant
-  POST   /vms/<id>/timeout    {"timeout":3600} -> la VM sera détruite dans 3600 s (prolonge ou raccourcit ;
-                               plafond depuis la création : MAX_LIFETIME_S en gratuit, MAX_LIFETIME_PAID_S sinon)
-  POST   /vms/<id>/keep_awake {"enabled":true} -> la VM n'hiberne plus faute d'appels API (offres payantes) ;
-                               aussi "keep_awake":true à la création. Pour un agent qui tourne seul dans la VM.
-                              429 si le quota de VM simultanées du client est atteint
-  GET    /vms                 liste
-  GET    /vms/<id>            détail
+Routes (required header: Authorization: Bearer <client API key>)
+A client sees only its own VMs; an admin client sees everything and has no per-client quota.
+  GET    /me                  client, quota, running VMs
+  POST   /vms                 {"mem_mib":1024,"vcpus":1,"internet":false,"timeout":1800}  -> creates and boots
+  POST   /vms/<id>/internet   {"enabled":true}                             -> opens or cuts outbound access
+  POST   /vms/<id>/timeout    {"timeout":3600} -> the VM will be destroyed in 3600 s (extends or shortens;
+                               cap since creation: MAX_LIFETIME_S on free, MAX_LIFETIME_PAID_S otherwise)
+  POST   /vms/<id>/keep_awake {"enabled":true} -> the VM no longer hibernates for lack of API calls (paid plans);
+                               also "keep_awake":true at creation. For an agent running on its own in the VM.
+                              429 if the client's concurrent VM quota is reached
+  GET    /vms                 list
+  GET    /vms/<id>            details
   POST   /vms/<id>/exec       {"cmd":"python3 -c 'print(42)'","timeout":60}
-  POST   /vms/<id>/ports      {"port":5173} -> {"port","url"} : URL d'aperçu publique https://<port>-<jeton>.<PREVIEW_DOMAIN>
-                               vers ce port de la VM (offres payantes) ; GET la liste, DELETE /vms/<id>/ports/<port> la ferme
-  GET    /_preview/auth       interne, appelé par Caddy pour chaque requête d'aperçu : réveille la VM, renvoie l'amont
-  POST   /vms/<id>/pause      met en pause (RAM gardée, CPU libéré)
-  POST   /vms/<id>/hibernate  snapshot sur disque puis arrêt du processus (RAM libérée)
-  POST   /vms/<id>/resume     reprend (depuis pause ou hibernation)
-  DELETE /vms/<id>            détruit la VM et efface son disque
-  GET    /usage               heures-VM consommées (pour la facturation) ; tous les clients pour un admin
-  GET    /dpa                 sans clé : version en vigueur de l'accord de sous-traitance (DPA) et où la lire ;
-                               avec une clé, dit aussi si le client l'a acceptée
-  POST   /dpa/accept          {"version":"...","company":"...","name":"...","title":"..."} -> enregistre l'acceptation
-  GET    /admin/dpa           clients admin seulement : qui a accepté quelle version, quand
-  GET    /admin/stats         clients admin seulement : état de l'hôte (RAM, CPU, disque), VM, clients
-  POST   /billing/checkout    {"packs":0} -> {"url"} page de paiement Stripe de l'abonnement Pro (+ packs de VM) ;
-                              déjà Pro : change le nombre de packs -> {"updated":true,"packs","max_vms"}
-  POST   /billing/portal      -> {"url"} portail Stripe : carte, factures, packs, résiliation
-  POST   /stripe/webhook      sans clé, signé par Stripe : met à jour le plan et le quota du client
-  GET    /v1/models           sans clé : modèles servis par la passerelle d'inférence (fournisseur européen), avec prix
-  POST   /v1/chat/completions compatible OpenAI (stream compris) ; relayé sans rien journaliser ni stocker du contenu,
-                              compte les tokens ; 402 quand le budget mensuel du client est épuisé
-  GET    /dash                tableau de bord (page statique ; les données demandent une clé admin)
-  GET    /health              sans clé : {"status":"ok"} (200) ou "degraded" (503), pour la page de statut ;
-                              le détail des contrôles n'est donné qu'avec une clé admin
+  POST   /vms/<id>/ports      {"port":5173} -> {"port","url"}: preview URL https://<port>-<token>.<PREVIEW_DOMAIN>
+                               to this VM port (paid plans); GET lists them, DELETE /vms/<id>/ports/<port> closes one
+  GET    /_preview/auth       internal, called by Caddy for each preview request: wakes the VM, returns the upstream
+  POST   /vms/<id>/pause      pauses (RAM kept, CPU freed)
+  POST   /vms/<id>/hibernate  snapshot to disk, then stops the process (RAM freed)
+  POST   /vms/<id>/resume     resumes (from pause or hibernation)
+  DELETE /vms/<id>            destroys the VM and erases its disk
+  GET    /usage               VM-hours used (for billing); all clients for an admin
+  GET    /dpa                 no key: current version of the data processing agreement (DPA) and where to read it;
+                               with a key, also says whether the client accepted it
+  POST   /dpa/accept          {"version":"...","company":"...","name":"...","title":"..."} -> records the acceptance
+  GET    /admin/dpa           admin clients only: who accepted which version, and when
+  GET    /admin/stats         admin clients only: host state (RAM, CPU, disk), VMs, clients
+  POST   /billing/checkout    {"packs":0} -> {"url"} Stripe payment page for the Pro subscription (+ VM packs);
+                              already Pro: changes the number of packs -> {"updated":true,"packs","max_vms"}
+  POST   /billing/portal      -> {"url"} Stripe portal: card, invoices, packs, cancellation
+  POST   /stripe/webhook      no key, signed by Stripe: updates the client's plan and quota
+  GET    /v1/models           no key: models served by the inference gateway (European provider), with prices
+  POST   /v1/chat/completions OpenAI-compatible (stream included); relayed without logging or storing any content,
+                              counts tokens; 402 when the client's monthly budget is used up
+  GET    /dash                dashboard (static page; the data requires an admin key)
+  GET    /health              no key: {"status":"ok"} (200) or "degraded" (503), for the status page;
+                              check details are only given with an admin key
 
-Inscription en libre-service (sans clé ; fermée tant que SIGNUP_OPEN=1 et SMTP_HOST ne sont pas définis) :
+Self-service sign-up (no key; closed unless SIGNUP_OPEN=1 and SMTP_HOST are set):
   GET    /signup              {"open": true|false}
-  POST   /signup              {"email":"...","lang":"fr"}  -> envoie un lien de confirmation valable 1 h
-  POST   /signup/confirm      {"token":"..."}              -> crée le client et renvoie sa clé, une seule fois
-  Inscription par un agent : POST /signup {"email":"...","agent":true} -> {"poll_token":...} ; l'humain clique
-  sur le lien du mail (la page dit que la clé part à l'agent), et l'agent interroge
-  POST   /signup/poll         {"poll_token":"..."}         -> 202 {"status":"pending"} puis 200 {"status":"ready","key":...}
+  POST   /signup              {"email":"...","lang":"fr"}  -> sends a confirmation link valid for 1 h
+  POST   /signup/confirm      {"token":"..."}              -> creates the client and returns its key, only once
+  Sign-up by an agent: POST /signup {"email":"...","agent":true} -> {"poll_token":...}; the human clicks
+  the link in the email (the page says the key goes to the agent), and the agent polls
+  POST   /signup/poll         {"poll_token":"..."}         -> 202 {"status":"pending"} then 200 {"status":"ready","key":...}
 
-Isolation par le jailer Firecracker (MICROVM_JAILER=1) : chaque VM tourne dans un chroot
-(JAILER_CHROOT_BASE/firecracker/<id>/root), sous un uid/gid dédié (JAILER_UID_BASE + slot réseau),
-dans un cgroup v2 limité par cpu.max. vcpus accepte alors des fractions (0.5 par défaut) :
-Firecracker reçoit ceil(vcpus) vCPU et le cgroup plafonne le temps CPU à vcpus cœurs.
+Isolation by the Firecracker jailer (MICROVM_JAILER=1): each VM runs in a chroot
+(JAILER_CHROOT_BASE/firecracker/<id>/root), under a dedicated uid/gid (JAILER_UID_BASE + network slot),
+in a cgroup v2 limited by cpu.max. vcpus then accepts fractions (0.5 by default):
+Firecracker gets ceil(vcpus) vCPUs and the cgroup caps CPU time at vcpus cores.
 
-Zéro rétention des données client (MICROVM_ZDR, actif par défaut) :
-- chaque VM vit dans un volume chiffré (dm-crypt, AES-XTS 512 bits) dont la clé, tirée au hasard,
-  n'est jamais écrite sur disque ni gardée par l'API : seul le noyau la détient tant que le volume
-  est ouvert. Disque, RAM hibernée, console : tout est dedans. Détruire la VM ferme le volume :
-  les données restantes sur le NVMe sont illisibles (effacement cryptographique) ;
-- refus de démarrer si l'hôte a un swap actif (la RAM des VM pourrait y être écrite en clair) ;
-- pas de core dump des processus Firecracker ; aucune commande ni sortie n'est journalisée ;
-- à l'arrêt (SIGTERM), l'API détruit toutes les VM et enregistre leur usage ; au démarrage, elle
-  efface tout ce qu'un arrêt brutal a pu laisser. `microvm_api.py cleanup` fait ce ménage seul.
-Seules les métadonnées de facturation sont conservées (client, VM, taille, durées).
+Zero retention of client data (MICROVM_ZDR, on by default):
+- each VM lives in an encrypted volume (dm-crypt, AES-XTS 512-bit) whose randomly drawn key
+  is never written to disk nor kept by the API: only the kernel holds it while the volume
+  is open. Disk, hibernated RAM, console: everything is inside. Destroying the VM closes the volume:
+  the data left on the NVMe is unreadable (cryptographic erasure);
+- refuses to start if the host has active swap (VM RAM could be written there in clear);
+- no core dumps of Firecracker processes; no command or output is logged;
+- on shutdown (SIGTERM), the API destroys all VMs and records their usage; on startup, it
+  erases anything a crash may have left behind. `microvm_api.py cleanup` does this cleanup alone.
+Only billing metadata is kept (client, VM, size, durations).
 
-Cycle de vie automatique : hibernation (snapshot disque) après IDLE_PAUSE_S sans activité,
-destruction à échéance (MAX_LIFETIME_S par défaut, réglable par VM avec /timeout), destruction si le processus Firecracker meurt.
-Uniquement la bibliothèque standard Python.
+Automatic lifecycle: hibernation (disk snapshot) after IDLE_PAUSE_S without activity,
+destruction at expiry (MAX_LIFETIME_S by default, adjustable per VM with /timeout), destruction if the Firecracker
+process dies.
+Python standard library only.
 """
 import argparse
 import calendar
@@ -115,26 +116,26 @@ DB_PATH = f"{WORKDIR}/usage.sqlite"
 DEFAULT_CLIENT_MAX_VMS = int(os.environ.get("DEFAULT_CLIENT_MAX_VMS", 5))
 LISTEN = os.environ.get("MICROVM_LISTEN", "127.0.0.1:8080")
 IDLE_PAUSE_S = int(os.environ.get("IDLE_PAUSE_S", 600))        # 10 min
-MAX_LIFETIME_S = int(os.environ.get("MAX_LIFETIME_S", 1800))   # 30 min : durée par défaut, et plafond du plan gratuit
-MAX_LIFETIME_PAID_S = int(os.environ.get("MAX_LIFETIME_PAID_S", 86400))   # 24 h : plafond des comptes payants
-PREVIEW_DOMAIN = os.environ.get("PREVIEW_DOMAIN", "vm.usehangar.ai")    # *.PREVIEW_DOMAIN pointe vers ce serveur
-PREVIEW_MAX_PORTS = 5            # ports exposés au plus par VM
-PREVIEW_TOKEN_LEN = 12           # a-z0-9 : 62 bits, impossible à deviner
+MAX_LIFETIME_S = int(os.environ.get("MAX_LIFETIME_S", 1800))   # 30 min: default lifetime, and free plan cap
+MAX_LIFETIME_PAID_S = int(os.environ.get("MAX_LIFETIME_PAID_S", 86400))   # 24 h: cap for paid accounts
+PREVIEW_DOMAIN = os.environ.get("PREVIEW_DOMAIN", "vm.usehangar.ai")    # *.PREVIEW_DOMAIN points to this server
+PREVIEW_MAX_PORTS = 5            # max exposed ports per VM
+PREVIEW_TOKEN_LEN = 12           # a-z0-9: 62 bits, impossible to guess
 MAX_VMS = int(os.environ.get("MAX_VMS", 100))
 MAX_MEM_MIB = int(os.environ.get("MAX_MEM_MIB", 8192))
 MAX_VCPUS = int(os.environ.get("MAX_VCPUS", 4))
 BOOT_TIMEOUT_S = float(os.environ.get("BOOT_TIMEOUT_S", 15))
-MAX_BODY_BYTES = 1 << 20        # corps de requête : 1 Mio
-HTTP_TIMEOUT_S = 30             # un client qui n'envoie plus rien ne garde pas un thread indéfiniment
+MAX_BODY_BYTES = 1 << 20        # request body: 1 MiB
+HTTP_TIMEOUT_S = 30             # a client that stops sending does not hold a thread forever
 JAILER = os.environ.get("MICROVM_JAILER", "").lower() in ("1", "true", "yes", "on")
 JAILER_BIN = f"{WORKDIR}/bin/jailer"
-JAILER_CHROOT_BASE = os.environ.get("JAILER_CHROOT_BASE", f"{WORKDIR}/jail")  # même FS que images/ (liens durs)
-JAILER_UID_BASE = int(os.environ.get("JAILER_UID_BASE", 100000))   # uid = gid = base + slot, un par VM
+JAILER_CHROOT_BASE = os.environ.get("JAILER_CHROOT_BASE", f"{WORKDIR}/jail")  # same FS as images/ (hard links)
+JAILER_UID_BASE = int(os.environ.get("JAILER_UID_BASE", 100000))   # uid = gid = base + slot, one per VM
 JAILER_PARENT_CGROUP = os.environ.get("JAILER_PARENT_CGROUP", "microvm")
 CGROUP_ROOT = "/sys/fs/cgroup"
 ZDR = os.environ.get("MICROVM_ZDR", "1").lower() not in ("0", "false", "no", "off")
-CRYPT_DIR = f"{WORKDIR}/crypt"     # fichiers support des volumes chiffrés (contenu illisible sans la clé)
-CRYPT_PREFIX = "hangar-"           # nom des volumes dans /dev/mapper
+CRYPT_DIR = f"{WORKDIR}/crypt"     # backing files of encrypted volumes (unreadable without the key)
+CRYPT_PREFIX = "hangar-"           # volume names in /dev/mapper
 PROC_ROOT = "/proc"
 DEV_MAPPER = "/dev/mapper"
 CPU_PERIOD_US = 100000
@@ -147,27 +148,27 @@ def _vcpus_from_env():
 
 
 DEFAULT_VCPUS = _vcpus_from_env()
-FC_TIMEOUT_S = 10            # appels simples à l'API Firecracker
-SNAPSHOT_TIMEOUT_S = 300     # écrire ou relire plusieurs Go de RAM peut être long
-NET = ipaddress.ip_network("10.200.0.0/16")                    # un /30 par VM
+FC_TIMEOUT_S = 10            # simple Firecracker API calls
+SNAPSHOT_TIMEOUT_S = 300     # writing or reading back several GB of RAM can be slow
+NET = ipaddress.ip_network("10.200.0.0/16")                    # one /30 per VM
 
-VMS = {}        # VM lancées (processus Firecracker démarré), par identifiant
-PENDING = {}    # VM en cours de création : réservent un slot réseau, invisibles dans l'API
+VMS = {}        # launched VMs (Firecracker process started), by id
+PENDING = {}    # VMs being created: they reserve a network slot, invisible in the API
 LOCK = threading.Lock()
 STARTED = time.time()
 DASHBOARD = os.path.join(os.path.dirname(os.path.abspath(__file__)), "dashboard.html")
-clock = time.time   # horloge de facturation et de cycle de vie (remplacée dans les tests)
+clock = time.time   # billing and lifecycle clock (replaced in tests)
 
 
 class ApiError(Exception):
-    """Erreur renvoyée telle quelle au client HTTP, avec son code."""
+    """Error returned as is to the HTTP client, with its status code."""
 
     def __init__(self, status, message):
         super().__init__(message)
         self.status = status
 
 
-# ---------- Firecracker API (HTTP sur socket Unix) ----------
+# ---------- Firecracker API (HTTP over Unix socket) ----------
 class UnixHTTPConnection(http.client.HTTPConnection):
     def __init__(self, path, timeout=FC_TIMEOUT_S):
         super().__init__("localhost", timeout=timeout)
@@ -191,7 +192,7 @@ def fc_call(vm, method, path, body, timeout=FC_TIMEOUT_S):
         raise RuntimeError(f"Firecracker {method} {path}: {resp.status} {data!r}")
 
 
-# ---------- Utilitaires ----------
+# ---------- Utilities ----------
 def sh(*args):
     subprocess.run(args, check=True, capture_output=True)
 
@@ -208,8 +209,8 @@ def wait_ssh(ip, timeout=None):
     end = time.monotonic() + (BOOT_TIMEOUT_S if timeout is None else timeout)
     while time.monotonic() < end:
         try:
-            # Timeout court : tant que la VM ne répond pas à l'ARP, connect() attend tout le timeout,
-            # ce qui arrondissait le temps de démarrage mesuré à la seconde.
+            # Short timeout: as long as the VM does not answer ARP, connect() waits for the whole timeout,
+            # which rounded the measured boot time up to the second.
             with socket.create_connection((ip, 22), timeout=0.2):
                 return True
         except OSError:
@@ -245,23 +246,23 @@ def db():
     return con
 
 
-# ---------- Liste d'attente (formulaire du site) ----------
-# Seule route publique qui écrit : tout y est borné. On ne garde que l'e-mail, la page d'origine et la date ;
-# l'adresse IP ne sert qu'en mémoire, pour limiter le débit, et n'est jamais enregistrée ni journalisée.
+# ---------- Waitlist (site form) ----------
+# Only public route that writes: everything is bounded. We keep only the email, the source page and the date;
+# the IP address is used only in memory, for rate limiting, and is never stored or logged.
 WAITLIST_ORIGINS = {o.strip() for o in os.environ.get(
     "WAITLIST_ORIGINS", "https://usehangar.ai,https://www.usehangar.ai").split(",") if o.strip()}
 WAITLIST_PER_IP_HOUR = 5
 WAITLIST_MAX_ROWS = 100_000
-_WAITLIST_HITS = {}      # ip -> instants des dernières inscriptions
+_WAITLIST_HITS = {}      # ip -> times of the latest sign-ups
 _WAITLIST_LOCK = threading.Lock()
 
 
 def waitlist_allowed(ip, bucket="", limit=None):
-    """Débit par IP et par heure. bucket sépare les compteurs (demande de lien, échange du jeton)."""
+    """Rate per IP and per hour. bucket separates the counters (link request, token exchange)."""
     now, key = time.time(), bucket + ip
     limit = WAITLIST_PER_IP_HOUR if limit is None else limit
     with _WAITLIST_LOCK:
-        if len(_WAITLIST_HITS) > 50_000:        # mémoire bornée
+        if len(_WAITLIST_HITS) > 50_000:        # bounded memory
             _WAITLIST_HITS.clear()
         hits = [t for t in _WAITLIST_HITS.get(key, []) if now - t < 3600]
         if len(hits) >= limit:
@@ -275,7 +276,7 @@ WAITLIST_PLANS = ("free", "pro", "sovereign")
 
 
 def _clip(value, n):
-    """Texte libre du formulaire : borné, sans caractère de contrôle."""
+    """Free text from the form: bounded, no control characters."""
     if not isinstance(value, str):
         return ""
     return "".join(c if c.isprintable() else " " for c in value).strip()[:n]
@@ -295,7 +296,7 @@ def _check_email(email):
 
 
 def add_waitlist(email, source="", company="", plan="", usecase="", lang=""):
-    """Inscrit un e-mail. Renvoie True s'il est nouveau ; ne dit jamais à l'appelant s'il existait déjà."""
+    """Adds an email. Returns True if it is new; never tells the caller whether it already existed."""
     email = _check_email(email)
     source = source[:40] if isinstance(source, str) and all(c.isalnum() or c in "-_./" for c in source[:40]) else ""
     with db() as con:
@@ -366,14 +367,14 @@ L'équipe Hangar
 
 
 def invite_waitlist(email, max_vms=None):
-    """Crée le client d'un inscrit et renvoie l'e-mail à lui envoyer (la clé n'apparaît que là)."""
+    """Creates the client for a waitlist entry and returns the email to send (the only place the key appears)."""
     email = _check_email(email)
     with db() as con:
         row = con.execute("SELECT lang, invited FROM waitlist WHERE email = ?", (email,)).fetchone()
     if row is None:
-        raise ValueError(f"{email} n'est pas dans la liste d'attente")
+        raise ValueError(f"{email} is not on the waitlist")
     if row[1]:
-        raise ValueError(f"{email} a déjà été invité (pour une nouvelle clé : client rotate)")
+        raise ValueError(f"{email} has already been invited (for a new key: client rotate)")
     name = ("wl-" + "".join(c if c.isalnum() or c in "-_." else "-" for c in email))[:64]
     key = add_client(name, max_vms)
     with db() as con:
@@ -382,22 +383,29 @@ def invite_waitlist(email, max_vms=None):
     return f"To: {email}\n" + text.format(key=key, max_vms=max_vms or DEFAULT_CLIENT_MAX_VMS)
 
 
-# ---------- Inscription en libre-service ----------
-# Le visiteur donne son e-mail, reçoit un lien, et la page du site échange le jeton contre une clé.
-# Fermée par défaut : il faut SIGNUP_OPEN=1 et un serveur SMTP. Tout est borné : débit par IP (comme la liste
-# d'attente), liens par e-mail et par heure, nombre total de comptes gratuits, un seul compte par e-mail.
+# ---------- Self-service sign-up ----------
+# The visitor gives an email, receives a link, and the site page exchanges the token for a key.
+# Closed by default: requires SIGNUP_OPEN=1 and an SMTP server. Everything is bounded: rate per IP (like the
+# waitlist), links per email and per hour, total number of free accounts, a single account per email.
 SIGNUP_OPEN = os.environ.get("SIGNUP_OPEN", "").lower() in ("1", "true", "yes", "on")
-SIGNUP_MAX_VMS = int(os.environ.get("SIGNUP_MAX_VMS", 1))              # VM simultanées d'un compte gratuit
-SIGNUP_MAX_CLIENTS = int(os.environ.get("SIGNUP_MAX_CLIENTS", 100))    # comptes gratuits actifs, au total
+SIGNUP_MAX_VMS = int(os.environ.get("SIGNUP_MAX_VMS", 1))              # concurrent VMs of a free account
+SIGNUP_MAX_CLIENTS = int(os.environ.get("SIGNUP_MAX_CLIENTS", 100))    # active free accounts, in total
 SIGNUP_INTERNET = os.environ.get("SIGNUP_INTERNET", "1").lower() not in ("0", "false", "no", "off")
-SIGNUP_MAX_MEM_MIB = int(os.environ.get("SIGNUP_MAX_MEM_MIB", 1024))    # taille maximale d'une VM gratuite
+SIGNUP_MAX_MEM_MIB = int(os.environ.get("SIGNUP_MAX_MEM_MIB", 1024))    # maximum size of a free VM
 SIGNUP_MAX_VCPUS = float(os.environ.get("SIGNUP_MAX_VCPUS", 1))
-SIGNUP_HOURS_MONTH = float(os.environ.get("SIGNUP_HOURS_MONTH", 20))   # heures de VM par mois civil (UTC) ; 0 = sans limite
+SIGNUP_HOURS_MONTH = float(os.environ.get("SIGNUP_HOURS_MONTH", 20))   # VM hours per UTC calendar month; 0 = unlimited
 SIGNUP_TOKEN_TTL_S = 3600
 SIGNUP_LINKS_PER_EMAIL_HOUR = 3
 SIGNUP_CONFIRMS_PER_IP_HOUR = 30
-SIGNUP_POLLS_PER_IP_HOUR = 1200          # un agent qui interroge toutes les 3 s pendant une heure
+SIGNUP_POLLS_PER_IP_HOUR = 1200          # an agent polling every 3 s for an hour
 SIGNUP_PREFIX = "free-"
+# Lane reserved for agent benchmarks (hundreds of sign-ups, migrations and payments in a row): addresses
+# on the declared domains bypass the per-IP limits and the free account cap, have their own cap on
+# accounts and concurrent VMs, are named free-bench-… and pay in Stripe test mode. Empty = lane closed.
+BENCH_EMAIL_DOMAINS = {d.strip().lower() for d in os.environ.get("BENCH_EMAIL_DOMAINS", "").split(",") if d.strip()}
+BENCH_PREFIX = SIGNUP_PREFIX + "bench-"
+BENCH_MAX_CLIENTS = int(os.environ.get("BENCH_MAX_CLIENTS", 2000))     # active benchmark accounts, in total
+BENCH_MAX_VMS = int(os.environ.get("BENCH_MAX_VMS", 20))               # concurrent VMs, across all benchmark accounts
 SITE_URL = os.environ.get("SITE_URL", "https://usehangar.ai").rstrip("/")
 SMTP_HOST = os.environ.get("SMTP_HOST", "")
 SMTP_PORT = int(os.environ.get("SMTP_PORT", 587))
@@ -405,7 +413,7 @@ SMTP_USER = os.environ.get("SMTP_USER", "")
 SMTP_PASS = os.environ.get("SMTP_PASS", "")
 MAIL_FROM = os.environ.get("MAIL_FROM", "Hangar <hello@usehangar.ai>")
 
-# Mails en anglais, quelle que soit la langue du site : seul le lien suit la langue du visiteur.
+# Emails in English, whatever the site language: only the link follows the visitor's language.
 SIGNUP_MAIL = ("Confirm your email to get your Hangar API key",
                "Hi,\n\nOpen this link to create your Hangar API key. It works once and expires in one hour:\n\n"
                "    {link}\n\nIf you did not ask for it, ignore this email: no account is created.\n",
@@ -420,11 +428,11 @@ SIGNUP_MAIL_EXISTS = ("You already have a Hangar API key",
                       "This address already has a Hangar account, so no new key was created. A key is shown only once: "
                       "if you lost yours, reply to this email and we will issue a new one.",
                       "", "")
-MAIL_BANNER = "/assets/mail-banner.png"     # servie par le site ; 1200 x 360, affichée en 600 de large
+MAIL_BANNER = "/assets/mail-banner.png"     # served by the site; 1200 x 360, shown 600 wide
 
 
 def mail_html(title, body, button="", link="", note=""):
-    """Version HTML du mail : bannière, titre, texte, bouton. Styles en ligne, mise en page en tableaux (clients mail)."""
+    """HTML version of the email: banner, title, text, button. Inline styles, table layout (mail clients)."""
     btn = (f'<tr><td style="padding:8px 32px 4px"><a href="{link}" style="display:inline-block;background:#F4F1EA;color:#0A0A0A;'
            f'font:600 15px Helvetica,Arial,sans-serif;text-decoration:none;padding:13px 22px;border-radius:999px">{button}</a></td></tr>'
            f'<tr><td style="padding:14px 32px 0;font:13px/1.5 Helvetica,Arial,sans-serif;color:#8C8A85">Or paste this link in your '
@@ -462,7 +470,7 @@ def send_mail(to, subject, text, html=None):
 
 
 def _email_client(con, email_addr):
-    """Nom du client déjà créé pour cet e-mail (inscription directe ou invitation), ou None."""
+    """Name of the client already created for this email (direct sign-up or invitation), or None."""
     row = con.execute("SELECT client FROM signups WHERE email = ? AND client IS NOT NULL", (email_addr,)).fetchone()
     if row is None:
         row = con.execute("SELECT client FROM waitlist WHERE email = ? AND client IS NOT NULL", (email_addr,)).fetchone()
@@ -470,16 +478,41 @@ def _email_client(con, email_addr):
 
 
 def _free_clients(con):
-    return con.execute("SELECT COUNT(*) FROM clients WHERE revoked IS NULL AND name LIKE ?",
-                       (SIGNUP_PREFIX + "%",)).fetchone()[0]
+    return con.execute("SELECT COUNT(*) FROM clients WHERE revoked IS NULL AND name LIKE ? AND name NOT LIKE ?",
+                       (SIGNUP_PREFIX + "%", BENCH_PREFIX + "%")).fetchone()[0]
+
+
+def is_bench_email(email_addr):
+    return bool(BENCH_EMAIL_DOMAINS) and email_addr.rpartition("@")[2] in BENCH_EMAIL_DOMAINS
+
+
+def is_bench_client(client):
+    return client.startswith(BENCH_PREFIX)
+
+
+def _slots_full(con, email_addr):
+    """No room for a new account: benchmark and regular sign-ups each have their own cap."""
+    if is_bench_email(email_addr):
+        return con.execute("SELECT COUNT(*) FROM clients WHERE revoked IS NULL AND name LIKE ?",
+                           (BENCH_PREFIX + "%",)).fetchone()[0] >= BENCH_MAX_CLIENTS
+    return _free_clients(con) >= SIGNUP_MAX_CLIENTS
+
+
+def bench_signup(column, secret):
+    """Does the token (link or poll_token) belong to a benchmark sign-up? Used to lift the per-IP limit."""
+    if not BENCH_EMAIL_DOMAINS or not isinstance(secret, str) or not 20 <= len(secret) <= 100:
+        return False
+    with db() as con:
+        row = con.execute(f"SELECT email FROM signups WHERE {column} = ?", (_hash_key(secret),)).fetchone()
+    return bool(row) and is_bench_email(row[0])
 
 
 def request_signup(email_addr, lang="", agent=False):
-    """Envoie le lien de confirmation. La réponse est la même que l'adresse ait déjà un compte ou non.
+    """Sends the confirmation link. The response is the same whether or not the address already has an account.
 
-    agent=True : inscription menée par un agent. Il reçoit un poll_token et interroge /signup/poll ;
-    quand l'humain clique sur le lien du mail, la clé est remise à l'agent (une seule fois), pas au navigateur.
-    Le poll_token est renvoyé dans tous les cas, même quand aucun lien n'est envoyé : il ne révèle rien."""
+    agent=True: sign-up driven by an agent. It receives a poll_token and polls /signup/poll;
+    when the human clicks the link in the email, the key is handed to the agent (only once), not to the browser.
+    The poll_token is returned in every case, even when no link is sent: it reveals nothing."""
     if not signup_open():
         raise ApiError(503, "sign-ups are closed")
     email_addr = _check_email(email_addr)
@@ -492,17 +525,17 @@ def request_signup(email_addr, lang="", agent=False):
             subject, text, title, body, button, note = SIGNUP_MAIL_EXISTS
             link = ""
         else:
-            if _free_clients(con) >= SIGNUP_MAX_CLIENTS:
+            if _slots_full(con, email_addr):
                 raise ApiError(503, "no free slot right now")
             recent = con.execute("SELECT COUNT(*) FROM signups WHERE email = ? AND created > ?",
                                  (email_addr, now - 3600)).fetchone()[0]
             if recent >= SIGNUP_LINKS_PER_EMAIL_HOUR:
-                return poll                     # déjà envoyé : même réponse, pas de nouveau mail
+                return poll                     # already sent: same response, no new email
             token = secrets.token_urlsafe(32)
             con.execute("INSERT INTO signups (token_sha256, email, lang, created, poll_sha256) VALUES (?,?,?,?,?)",
                         (_hash_key(token), email_addr, lang, now, _hash_key(poll) if poll else None))
             subject, text, title, body, button, note = SIGNUP_MAIL
-            # Jeton dans le fragment : il n'atteint ni le serveur du site ni ses journaux.
+            # Token in the fragment: it reaches neither the site's server nor its logs.
             link = f"{SITE_URL}{'/fr' if lang == 'fr' else ''}/key#t={token}"
             text = text.format(link=link)
     send_mail(email_addr, subject, text, mail_html(title, body, button, link, note))
@@ -510,7 +543,7 @@ def request_signup(email_addr, lang="", agent=False):
 
 
 def _new_poll_token(now):
-    """Jeton d'interrogation : l'heure d'émission en clair (pour expirer même sans ligne en base), puis l'aléa."""
+    """Poll token: the issue time in clear (to expire even with no database row), then the random part."""
     return f"p{int(now):x}_{secrets.token_urlsafe(32)}"
 
 
@@ -519,15 +552,20 @@ def _poll_token_age(poll, now):
         age = now - int(poll[1:poll.index("_")], 16)
     except ValueError:
         return float("inf")
-    return age if age >= -60 else float("inf")         # date dans le futur : jeton forgé
+    return age if age >= -60 else float("inf")         # date in the future: forged token
 
 
 def _create_free_client(con, email_addr):
-    """Crée le compte gratuit d'un e-mail confirmé. À appeler dans une transaction BEGIN IMMEDIATE."""
-    if _free_clients(con) >= SIGNUP_MAX_CLIENTS:
+    """Creates the free account for a confirmed email. Call inside a BEGIN IMMEDIATE transaction."""
+    if _slots_full(con, email_addr):
         raise ApiError(503, "no free slot right now")
     slug = "".join(c if c.isalnum() or c in "-_." else "-" for c in email_addr)[:40]
-    name = f"{SIGNUP_PREFIX}{slug}-{secrets.token_hex(3)}"
+    if is_bench_email(email_addr):
+        name = f"{BENCH_PREFIX}{slug}-{secrets.token_hex(3)}"
+    else:
+        if slug.startswith("bench"):        # the free-bench- prefix is reserved for benchmark accounts
+            slug = "u-" + slug[:38]
+        name = f"{SIGNUP_PREFIX}{slug}-{secrets.token_hex(3)}"
     key = _new_key()
     con.execute("INSERT INTO clients VALUES (?,?,?,?,?,NULL)", (name, _hash_key(key), SIGNUP_MAX_VMS, 0, clock()))
     return name, key
@@ -539,7 +577,7 @@ def _free_limits():
 
 
 def confirm_signup(token):
-    """Échange un jeton valide contre une clé API. Le jeton ne sert qu'une fois."""
+    """Exchanges a valid token for an API key. The token works only once."""
     if not signup_open():
         raise ApiError(503, "sign-ups are closed")
     if not isinstance(token, str) or not 20 <= len(token) <= 100:
@@ -547,14 +585,14 @@ def confirm_signup(token):
     now, h = time.time(), _hash_key(token)
     con = db()
     try:
-        with con:       # une transaction : deux clics simultanés ne créent pas deux comptes
+        with con:       # one transaction: two simultaneous clicks do not create two accounts
             con.execute("BEGIN IMMEDIATE")
             row = con.execute("SELECT email, poll_sha256 FROM signups WHERE token_sha256 = ? AND used IS NULL"
                               " AND confirmed IS NULL AND created > ?", (h, now - SIGNUP_TOKEN_TTL_S)).fetchone()
             if row is None or _email_client(con, row[0]):
                 raise ApiError(400, "invalid or expired link")
-            if row[1]:      # inscription lancée par un agent : la clé lui sera remise, pas au navigateur
-                if _free_clients(con) >= SIGNUP_MAX_CLIENTS:
+            if row[1]:      # sign-up started by an agent: the key goes to it, not to the browser
+                if _slots_full(con, row[0]):
                     raise ApiError(503, "no free slot right now")
                 con.execute("UPDATE signups SET confirmed = ? WHERE token_sha256 = ?", (now, h))
                 return {"agent": True, **_free_limits()}
@@ -566,7 +604,7 @@ def confirm_signup(token):
 
 
 def poll_signup(poll):
-    """Interrogé par l'agent : 202 tant que l'humain n'a pas cliqué, puis la clé, une seule fois."""
+    """Polled by the agent: 202 until the human has clicked, then the key, only once."""
     if not signup_open():
         raise ApiError(503, "sign-ups are closed")
     if not isinstance(poll, str) or not 20 <= len(poll) <= 100:
@@ -579,8 +617,8 @@ def poll_signup(poll):
             row = con.execute("SELECT token_sha256, email, confirmed, used FROM signups WHERE poll_sha256 = ?"
                               " AND created > ?", (h, now - 2 * SIGNUP_TOKEN_TTL_S)).fetchone()
             if row is None:
-                # Aucun lien derrière ce jeton (adresse déjà inscrite, limite de mails atteinte, robot) : il reste
-                # « pending » jusqu'à son expiration, comme un vrai, pour ne rien révéler de l'adresse.
+                # No link behind this token (address already signed up, email limit reached, bot): it stays
+                # "pending" until it expires, like a real one, so as to reveal nothing about the address.
                 if _poll_token_age(poll, now) < 2 * SIGNUP_TOKEN_TTL_S:
                     return {"status": "pending"}
                 raise ApiError(410, "expired: ask for a new link")
@@ -597,7 +635,7 @@ def poll_signup(poll):
     return {"status": "ready", "key": key, **_free_limits()}
 
 
-# ---------- Clients et clés API ----------
+# ---------- Clients and API keys ----------
 def _hash_key(key):
     return hashlib.sha256(key.encode()).hexdigest()
 
@@ -608,15 +646,15 @@ def _new_key():
 
 def _check_client_name(name):
     if not name or len(name) > 64 or not all(c.isalnum() or c in "-_." for c in name):
-        raise ValueError("nom de client : 1 à 64 caractères parmi lettres, chiffres, - _ .")
+        raise ValueError("client name: 1 to 64 characters among letters, digits, - _ .")
 
 
 def add_client(name, max_vms=None, admin=False):
-    """Crée un client et renvoie sa clé API (seule fois où elle est visible : seul le hachage est stocké)."""
+    """Creates a client and returns its API key (the only time it is visible: only the hash is stored)."""
     _check_client_name(name)
     max_vms = DEFAULT_CLIENT_MAX_VMS if max_vms is None else int(max_vms)
     if max_vms < 0:
-        raise ValueError("quota négatif")
+        raise ValueError("negative quota")
     key = _new_key()
     con = db()
     try:
@@ -624,7 +662,7 @@ def add_client(name, max_vms=None, admin=False):
             con.execute("INSERT INTO clients VALUES (?,?,?,?,?,NULL)",
                         (name, _hash_key(key), max_vms, int(bool(admin)), clock()))
     except sqlite3.IntegrityError:
-        raise ValueError(f"le client {name} existe déjà") from None
+        raise ValueError(f"client {name} already exists") from None
     finally:
         con.close()
     return key
@@ -636,7 +674,7 @@ def _update_client(name, sql, *args):
         n = con.execute(f"UPDATE clients SET {sql} WHERE name=?", (*args, name)).rowcount
     con.close()
     if not n:
-        raise ValueError(f"client {name} inconnu")
+        raise ValueError(f"unknown client {name}")
 
 
 def rotate_client_key(name):
@@ -649,9 +687,16 @@ def revoke_client(name):
     _update_client(name, "revoked=?", clock())
 
 
+def revoke_bench_clients():
+    """End of a benchmark campaign: disables all free-bench-… accounts at once."""
+    with db() as con:
+        return con.execute("UPDATE clients SET revoked=? WHERE revoked IS NULL AND name LIKE ?",
+                           (clock(), BENCH_PREFIX + "%")).rowcount
+
+
 def set_client_quota(name, max_vms):
     if int(max_vms) < 0:
-        raise ValueError("quota négatif")
+        raise ValueError("negative quota")
     _update_client(name, "max_vms=?", int(max_vms))
 
 
@@ -663,7 +708,7 @@ def list_clients():
 
 
 def authenticate(header):
-    """Renvoie le client correspondant à l'en-tête Authorization, ou None."""
+    """Returns the client matching the Authorization header, or None."""
     if not header or not header.startswith("Bearer "):
         return None
     key = header[len("Bearer "):].strip()
@@ -679,6 +724,11 @@ def authenticate(header):
 def client_vm_count(name):
     return (sum(1 for v in VMS.values() if v["client"] == name)
             + sum(1 for p in PENDING.values() if p["client"] == name))
+
+
+def bench_vm_count():
+    return (sum(1 for v in VMS.values() if is_bench_client(v["client"]))
+            + sum(1 for p in PENDING.values() if is_bench_client(p["client"])))
 
 
 def _check_size(mem_mib, vcpus, jailed):
@@ -702,7 +752,7 @@ def _snap_paths(vm, gen):
 
 
 def fc_path(vm, host_path):
-    """Chemin tel que Firecracker le voit : relatif au chroot quand la VM est sous jailer."""
+    """Path as Firecracker sees it: relative to the chroot when the VM runs under the jailer."""
     if not vm["jailed"]:
         return host_path
     return "/" + os.path.relpath(host_path, vm["dir"])
@@ -723,17 +773,19 @@ def _require(vm, *states):
         raise ApiError(409, f"not possible in state {vm['state']}")
 
 
-# ---------- Cycle de vie ----------
+# ---------- Lifecycle ----------
 def create_vm(mem_mib=1024, vcpus=1, internet=False, client="default", max_vms=None, lifetime_s=None, keep_awake=False):
-    """max_vms : quota de VM simultanées du client (None = pas de quota). Les VM hibernées comptent :
-    elles gardent leur disque, leur slot réseau et peuvent repartir à tout moment.
-    lifetime_s : durée avant destruction automatique (MAX_LIFETIME_S par défaut), déjà validée par l'appelant.
-    keep_awake : la VM n'hiberne jamais faute d'activité (un agent qui tourne seul dedans) ; facturée jusqu'à son terme."""
+    """max_vms: the client's concurrent VM quota (None = no quota). Hibernated VMs count:
+    they keep their disk and network slot and can resume at any time.
+    lifetime_s: time before automatic destruction (MAX_LIFETIME_S by default), already validated by the caller.
+    keep_awake: the VM never hibernates for inactivity (an agent running on its own inside); billed until expiry."""
     jailed = JAILER
     mem_mib, vcpus = _check_size(mem_mib, vcpus, jailed)
     with LOCK:
         if max_vms is not None and client_vm_count(client) >= max_vms:
             raise ApiError(429, f"quota reached: at most {max_vms} VMs at once")
+        if is_bench_client(client) and bench_vm_count() >= BENCH_MAX_VMS:
+            raise ApiError(429, f"benchmark capacity reached: at most {BENCH_MAX_VMS} benchmark VMs at once, retry shortly")
         if len(VMS) + len(PENDING) >= MAX_VMS:
             raise ApiError(503, "capacity reached")
         vm_id = uuid.uuid4().hex[:10]
@@ -757,7 +809,7 @@ def create_vm(mem_mib=1024, vcpus=1, internet=False, client="default", max_vms=N
     try:
         _launch(vm)
     except BaseException:
-        # Rien ne doit fuir si le lancement échoue : slot, tap, règle nft, dossier.
+        # Nothing may leak if the launch fails: slot, tap, nft rule, directory.
         _teardown(vm)
         with LOCK:
             PENDING.pop(vm_id, None)
@@ -770,7 +822,7 @@ def create_vm(mem_mib=1024, vcpus=1, internet=False, client="default", max_vms=N
         destroy_vm(vm_id)
         raise RuntimeError("the VM did not boot (see console.log)")
     with vm["lock"]:
-        if vm["state"] == "booting":   # sinon détruite pendant le démarrage
+        if vm["state"] == "booting":   # otherwise destroyed during boot
             vm["state"] = "running"
             vm["boot_ms"] = int((time.monotonic() - t0) * 1000)
         return public(vm)
@@ -781,12 +833,12 @@ def _launch(vm):
     if vm["zdr"]:
         _open_encrypted_volume(vm)
     rootfs = f"{vm['dir']}/rootfs.ext4"
-    # Copie en copie-sur-écriture si le système de fichiers le permet (XFS, btrfs), sinon copie pleine.
+    # Copy-on-write copy if the filesystem allows it (XFS, btrfs), otherwise a full copy.
     sh("cp", "--reflink=auto", "--sparse=always", BASE_ROOTFS, rootfs)
     kernel = KERNEL
     if vm["jailed"]:
-        # Tout ce que Firecracker lit doit être dans le chroot. Noyau en lien dur (lecture seule, partagé),
-        # disque et dossier racine au propriétaire de la VM (Firecracker y crée socket et snapshots).
+        # Everything Firecracker reads must be in the chroot. Kernel as a hard link (read-only, shared),
+        # disk and root directory owned by the VM's user (Firecracker creates its socket and snapshots there).
         kernel = f"{vm['dir']}/vmlinux"
         try:
             os.link(KERNEL, kernel)
@@ -796,7 +848,7 @@ def _launch(vm):
         os.chown(rootfs, vm["uid"], vm["uid"])
     tap = vm["tap"]
     owner = ["user", str(vm["uid"]), "group", str(vm["uid"])] if vm["jailed"] else []
-    sh("ip", "tuntap", "add", "dev", tap, "mode", "tap", *owner)   # Firecracker non root doit pouvoir l'ouvrir
+    sh("ip", "tuntap", "add", "dev", tap, "mode", "tap", *owner)   # non-root Firecracker must be able to open it
     vm["tap_created"] = True
     sh("ip", "addr", "add", f"{vm['host_ip']}/30", "dev", tap)
     sh("ip", "link", "set", tap, "up")
@@ -819,14 +871,14 @@ def _launch(vm):
 
 
 def _open_encrypted_volume(vm):
-    """Monte sur vm["dir"] un volume dm-crypt à clé éphémère : la clé passe par stdin et n'est gardée nulle part."""
+    """Mounts a dm-crypt volume with an ephemeral key on vm["dir"]: the key goes through stdin and is kept nowhere."""
     os.makedirs(CRYPT_DIR, mode=0o700, exist_ok=True)
     img = f"{CRYPT_DIR}/{vm['id']}.img"
-    # Disque de base + deux générations de snapshot mémoire (l'ancienne vit jusqu'à la fin de la nouvelle) + marge.
+    # Base disk + two generations of memory snapshot (the old one lives until the new one is done) + margin.
     size = os.path.getsize(BASE_ROOTFS) + 2 * vm["mem_mib"] * 2**20 + 256 * 2**20
     fd = os.open(img, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
     try:
-        os.ftruncate(fd, size)    # fichier creux : seuls les blocs écrits occupent le disque, chiffrés
+        os.ftruncate(fd, size)    # sparse file: only written blocks take up disk space, encrypted
     finally:
         os.close(fd)
     vm["crypt_img"] = img
@@ -848,7 +900,7 @@ def _close_encrypted_volume(vm):
     if vm.get("crypt_name"):
         r = subprocess.run(["cryptsetup", "close", vm["crypt_name"]], capture_output=True)
         if r.returncode != 0:
-            print("volume chiffré non fermé :", vm["crypt_name"], r.stderr[-200:])
+            print("encrypted volume not closed:", vm["crypt_name"], r.stderr[-200:])
         vm["crypt_name"] = None
     if vm.get("crypt_img"):
         try:
@@ -859,7 +911,7 @@ def _close_encrypted_volume(vm):
 
 
 def _no_core_dump():
-    # La mémoire de Firecracker est celle de la VM : un core dump l'écrirait en clair sur le disque.
+    # Firecracker's memory is the VM's memory: a core dump would write it to disk in clear.
     resource.setrlimit(resource.RLIMIT_CORE, (0, 0))
 
 
@@ -875,8 +927,8 @@ def jailer_cmd(vm, fc_args):
 
 def _spawn(vm, fc_args):
     argv = jailer_cmd(vm, fc_args) if vm["jailed"] else [FC_BIN, *fc_args]
-    # Le fichier de log reste ouvert dans le processus fils seulement : pas de descripteur qui fuit ici.
-    # Sans --daemonize ni --new-pid-ns, le jailer fait un exec de Firecracker : même pid, kill() direct.
+    # The log file stays open in the child process only: no descriptor leaks here.
+    # Without --daemonize or --new-pid-ns, the jailer execs Firecracker: same pid, direct kill().
     with open(f"{vm['dir']}/console.log", "ab") as log:
         vm["proc"] = subprocess.Popen(argv, stdout=log, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL,
                                       preexec_fn=_no_core_dump)
@@ -887,9 +939,9 @@ def _cgroup_dir(vm):
 
 
 def _reset_jail(vm):
-    """Efface ce que le jailer a créé au lancement précédent, pour pouvoir relancer la même VM."""
-    shutil.rmtree(f"{vm['dir']}/dev", ignore_errors=True)       # mknod échouerait sur un nœud existant
-    # Le jailer refuse aussi de relancer si son fichier pid existe (vu sur Firecracker 1.18).
+    """Erases what the jailer created on the previous launch, so the same VM can be relaunched."""
+    shutil.rmtree(f"{vm['dir']}/dev", ignore_errors=True)       # mknod would fail on an existing node
+    # The jailer also refuses to relaunch if its pid file exists (seen on Firecracker 1.18).
     for f in (os.path.basename(FC_BIN), f"{os.path.basename(FC_BIN)}.pid"):
         if os.path.exists(f"{vm['dir']}/{f}"):
             os.unlink(f"{vm['dir']}/{f}")
@@ -902,7 +954,7 @@ def _remove_cgroup(vm):
     except FileNotFoundError:
         pass
     except OSError as e:
-        print("cgroup non supprimé :", _cgroup_dir(vm), e)
+        print("cgroup not removed:", _cgroup_dir(vm), e)
 
 
 def _teardown(vm):
@@ -915,15 +967,15 @@ def _teardown(vm):
             subprocess.run(["nft", "delete", "element", "inet", "microvm", "allowed_ifaces",
                             "{", vm["tap"], "}"], capture_output=True)
         subprocess.run(["ip", "link", "del", vm["tap"]], capture_output=True)
-    _close_encrypted_volume(vm)   # avant le rmtree : sinon on effacerait fichier par fichier un volume encore ouvert
-    shutil.rmtree(vm["jail_dir"] or vm["dir"], ignore_errors=True)  # efface le disque de la session
+    _close_encrypted_volume(vm)   # before the rmtree: otherwise we would erase a still-open volume file by file
+    shutil.rmtree(vm["jail_dir"] or vm["dir"], ignore_errors=True)  # erases the session disk
     if vm["jailed"]:
         _remove_cgroup(vm)
 
 
-# Les commandes du client tournent dans leur propre groupe de contrôle, borné en nombre de processus et moins
-# prioritaire que le reste. Sans cela une fork bomb épuise le quota de sshd (1174 tâches) et la VM, bien
-# qu'en marche, refuse toute nouvelle connexion.
+# Client commands run in their own control group, limited in number of processes and with lower
+# priority than the rest. Without it, a fork bomb exhausts sshd's quota (1174 tasks) and the VM, though
+# still running, refuses any new connection.
 AGENT_SCOPE = ("exec systemd-run --quiet --scope --slice=hangar-agent.slice -p TasksMax=2048 -p CPUWeight=20"
                " -- bash -c ")
 SSH_DOWN = (b"kex_exchange_identification", b"Connection refused", b"Connection timed out", b"Connection reset",
@@ -931,7 +983,7 @@ SSH_DOWN = (b"kex_exchange_identification", b"Connection refused", b"Connection 
 
 
 def set_internet(vm_id, enabled):
-    """Ouvre ou coupe l'accès sortant d'une VM existante, sans la recréer."""
+    """Opens or cuts outbound access of an existing VM, without recreating it."""
     vm = get_vm(vm_id)
     with vm["lock"]:
         _require(vm, "running", "paused", "hibernated")
@@ -947,7 +999,7 @@ def exec_vm(vm_id, cmd, timeout=60):
     with vm["lock"]:
         _require(vm, "running", "paused", "hibernated")
         _resume(vm)
-        vm["busy"] += 1          # le reaper n'hiberne pas une VM qui exécute une commande
+        vm["busy"] += 1          # the reaper does not hibernate a VM that is running a command
         vm["last_active"] = clock()
     try:
         r = subprocess.run(["ssh", "-i", SSH_KEY, "-o", "StrictHostKeyChecking=no",
@@ -958,12 +1010,12 @@ def exec_vm(vm_id, cmd, timeout=60):
         with vm["lock"]:
             vm["busy"] -= 1
             vm["last_active"] = clock()
-    # 255 est le code de ssh lui-même : si son message parle de connexion, la VM ne répond plus.
+    # 255 is ssh's own exit code: if its message is about the connection, the VM no longer responds.
     vm["responsive"] = not (r.returncode == 255 and not r.stdout and any(m in r.stderr for m in SSH_DOWN))
     if not vm["responsive"]:
         raise ApiError(503, "the VM no longer responds (saturated or crashed from the inside): "
                             "destroy it and create a new one")
-    # Sortie en octets, décodée ici : une sortie binaire (cat d'un exécutable) ne doit pas faire échouer l'appel.
+    # Output as bytes, decoded here: binary output (cat of an executable) must not make the call fail.
     return {"exit_code": r.returncode, "stdout": r.stdout[-100000:].decode(errors="replace"),
             "stderr": r.stderr[-20000:].decode(errors="replace")}
 
@@ -991,14 +1043,14 @@ def hibernate_vm(vm_id):
 
 
 def _hibernate(vm):
-    """Snapshot complet (mémoire + état) sur disque, puis arrêt de Firecracker : la RAM est rendue à l'hôte."""
+    """Full snapshot (memory + state) to disk, then Firecracker is stopped: the RAM goes back to the host."""
     _require(vm, "running", "paused", "hibernated")
     if vm["state"] == "hibernated":
         return
     if vm["state"] == "running":
         _pause(vm)
-    # Nouveau couple de fichiers à chaque hibernation : après une reprise, Firecracker garde le fichier
-    # mémoire précédent projeté en mémoire (MAP_PRIVATE) ; l'écraser corromprait la VM en cours.
+    # New pair of files on each hibernation: after a resume, Firecracker keeps the previous memory
+    # file mapped in memory (MAP_PRIVATE); overwriting it would corrupt the running VM.
     gen = vm["snap_gen"] + 1
     snap, mem = _snap_paths(vm, gen)
     fc_call(vm, "PUT", "/snapshot/create", {"snapshot_type": "Full", "snapshot_path": fc_path(vm, snap),
@@ -1042,7 +1094,7 @@ def _restore(vm):
                                                               "backend_path": fc_path(vm, mem)},
                                               "resume_vm": True}, timeout=SNAPSHOT_TIMEOUT_S)
     except BaseException:
-        # Pas de processus orphelin : la VM reste hibernée et pourra être reprise plus tard.
+        # No orphan process: the VM stays hibernated and can be resumed later.
         if vm["proc"].poll() is None:
             vm["proc"].kill()
             vm["proc"].wait()
@@ -1069,9 +1121,9 @@ def _resume(vm):
     vm["state"] = "running"
 
 
-# ---------- URL d'aperçu ----------
-# https://<port>-<jeton>.<PREVIEW_DOMAIN> : Caddy demande à /_preview/auth où envoyer la requête, puis la relaie
-# au port de la VM. Le jeton n'existe que dans la VM en mémoire : il disparaît avec elle.
+# ---------- Preview URLs ----------
+# https://<port>-<token>.<PREVIEW_DOMAIN>: Caddy asks /_preview/auth where to send the request, then relays it
+# to the VM's port. The token exists only in the in-memory VM: it disappears with it.
 _PREVIEW_ALPHABET = "abcdefghijklmnopqrstuvwxyz0123456789"
 
 
@@ -1120,7 +1172,7 @@ def close_port(vm_id, port):
 
 
 def preview_target(host):
-    """Hôte d'une requête d'aperçu -> (vm, port), réveillée si besoin. ApiError si le lien ne mène nulle part."""
+    """Host of a preview request -> (vm, port), woken up if needed. ApiError if the link leads nowhere."""
     m = _preview_host_re().fullmatch((host or "").lower().split(":")[0])
     if not m:
         raise ApiError(404, "unknown preview")
@@ -1137,7 +1189,7 @@ def preview_target(host):
             raise ApiError(404 if vm["state"] == "destroyed" else 503, "unknown preview"
                            if vm["state"] == "destroyed" else "the VM is not ready")
         _resume(vm)
-        vm["last_active"] = clock()      # une page consultée compte comme une activité : pas d'hibernation
+        vm["last_active"] = clock()      # a page view counts as activity: no hibernation
     return vm, port
 
 
@@ -1163,13 +1215,13 @@ def destroy_vm(vm_id):
         vm = VMS.pop(vm_id, None)
     if vm is None:
         return False
-    with vm["lock"]:     # attend la fin d'une pause ou d'une hibernation en cours
+    with vm["lock"]:     # waits for an ongoing pause or hibernation to finish
         booted = "boot_ms" in vm
         if vm["state"] in ("running", "booting"):
             vm["running_s"] += clock() - vm["resumed_at"]
         vm["state"] = "destroyed"
         _teardown(vm)
-    if booted:   # une VM qui n'a jamais démarré n'est pas facturée
+    if booted:   # a VM that never booted is not billed
         con = db()
         con.execute("INSERT INTO usage VALUES (?,?,?,?,?,?,?)",
                     (vm_id, vm["client"], vm["mem_mib"], vm["vcpus"], vm["created"], clock(), vm["running_s"]))
@@ -1179,19 +1231,19 @@ def destroy_vm(vm_id):
 
 
 def destroy_all():
-    """Arrêt propre : détruit toutes les VM (usage enregistré, volumes fermés). Renvoie leur nombre."""
+    """Clean shutdown: destroys all VMs (usage recorded, volumes closed). Returns their count."""
     n = 0
     for vm_id in list(VMS):
         try:
             n += destroy_vm(vm_id)
         except Exception as e:  # noqa: BLE001
-            print("arrêt :", vm_id, type(e).__name__, e)
+            print("shutdown:", vm_id, type(e).__name__, e)
     return n
 
 
 def reap_once(now=None):
     now = clock() if now is None else now
-    spent = {}      # comptes gratuits ayant épuisé leurs heures du mois : leurs VM s'arrêtent
+    spent = {}      # free accounts that used up their hours for the month: their VMs stop
     for vm_id, vm in list(VMS.items()):
         try:
             if now >= vm["expires"]:
@@ -1212,13 +1264,13 @@ def reap_once(now=None):
                             and now - vm["last_active"] > IDLE_PAUSE_S):
                         _hibernate(vm)
             if crashed:
-                print("reaper: Firecracker arrêté, VM détruite :", vm_id)
+                print("reaper: Firecracker stopped, VM destroyed:", vm_id)
                 destroy_vm(vm_id)
         except Exception as e:  # noqa: BLE001
             print("reaper:", vm_id, e)
 
 
-HEALTH = {"reaped": None, "boot_ok": None}     # dernier passage du nettoyage, issue du dernier démarrage de VM
+HEALTH = {"reaped": None, "boot_ok": None}     # last cleanup pass, outcome of the last VM boot
 
 
 def reaper():
@@ -1229,13 +1281,13 @@ def reaper():
 
 
 def health():
-    """État public de l'API des VM, sans rien révéler de la charge ni des clients. Ne crée pas de VM."""
+    """Public state of the VM API, revealing nothing about load or clients. Does not create a VM."""
     checks = {
-        "images": all(os.path.exists(f) for f in (FC_BIN, KERNEL, BASE_ROOTFS)),          # de quoi démarrer une VM
+        "images": all(os.path.exists(f) for f in (FC_BIN, KERNEL, BASE_ROOTFS)),          # what it takes to boot a VM
         "lifecycle": HEALTH["reaped"] is not None and time.time() - HEALTH["reaped"] < 60
-                     or time.time() - STARTED < 60,                                         # le nettoyage tourne
-        "capacity": len(VMS) + len(PENDING) < MAX_VMS,                                      # il reste de la place
-        "last_boot": HEALTH["boot_ok"] is not False,                                        # la dernière VM a démarré
+                     or time.time() - STARTED < 60,                                         # the cleanup is running
+        "capacity": len(VMS) + len(PENDING) < MAX_VMS,                                      # there is room left
+        "last_boot": HEALTH["boot_ok"] is not False,                                        # the last VM booted
     }
     return {"status": "ok" if all(checks.values()) else "degraded", "checks": checks}
 
@@ -1246,7 +1298,7 @@ def public(vm):
     out = {k: vm.get(k) for k in keys}
     out["ports"] = list_ports(vm)
     out["expires_in_s"] = max(0, round(vm["expires"] - clock()))
-    out["responsive"] = vm.get("responsive", True)     # faux si la dernière commande n'a pas pu entrer dans la VM
+    out["responsive"] = vm.get("responsive", True)     # false if the last command could not get into the VM
     running = clock() - vm["resumed_at"] if vm["state"] == "running" else 0
     out["running_s"] = round(vm["running_s"] + running, 1)
     return out
@@ -1266,7 +1318,7 @@ def month_start(now):
 
 
 def hours_this_month(client, now=None):
-    """Heures de VM du client depuis le 1er du mois (UTC) : VM terminées ce mois-ci plus VM en cours."""
+    """Client's VM hours since the 1st of the month (UTC): VMs ended this month plus running VMs."""
     now = clock() if now is None else now
     con = db()
     done = con.execute("SELECT SUM(running_s) FROM usage WHERE client = ? AND ended >= ?",
@@ -1278,7 +1330,7 @@ def hours_this_month(client, now=None):
 
 
 def free_hours_left(client, now=None):
-    """Heures restantes ce mois-ci pour un compte gratuit ; None si le client n'est pas limité."""
+    """Hours left this month for a free account; None if the client is not limited."""
     if not on_free_plan(client) or SIGNUP_HOURS_MONTH <= 0:
         return None
     return max(0.0, SIGNUP_HOURS_MONTH - hours_this_month(client, now))
@@ -1290,28 +1342,41 @@ def check_free_hours(client):
                             f"It resets on the 1st (UTC), or upgrade to Pro at {SITE_URL}/billing")
 
 
-# ---------- Facturation (Stripe) ----------
-# Désactivée tant que STRIPE_SECRET_KEY et STRIPE_PRICE_PRO ne sont pas définis. L'API appelle Stripe directement
-# (HTTPS, bibliothèque standard) et Stripe la prévient par webhook ; on ne garde que les identifiants Stripe, le
-# statut de l'abonnement et le nombre de packs. Aucune donnée de carte ne passe par nous.
+# ---------- Billing (Stripe) ----------
+# Disabled until STRIPE_SECRET_KEY and STRIPE_PRICE_PRO are set. The API calls Stripe directly
+# (HTTPS, standard library) and Stripe notifies it by webhook; we keep only the Stripe ids, the
+# subscription status and the number of packs. No card data goes through us.
 STRIPE_SECRET_KEY = os.environ.get("STRIPE_SECRET_KEY", "")
 STRIPE_WEBHOOK_SECRET = os.environ.get("STRIPE_WEBHOOK_SECRET", "")
 STRIPE_PRICE_PRO = os.environ.get("STRIPE_PRICE_PRO", "")
 STRIPE_PRICE_PACK = os.environ.get("STRIPE_PRICE_PACK", "")
 STRIPE_PORTAL_CONFIG = os.environ.get("STRIPE_PORTAL_CONFIG", "")
-PRO_MAX_VMS = int(os.environ.get("PRO_MAX_VMS", 5))          # VM simultanées incluses dans Pro
-PACK_VMS = int(os.environ.get("PACK_VMS", 5))                # VM ajoutées par pack
+# Stripe account in test mode: only benchmark accounts (free-bench-…) pay there, with test cards.
+STRIPE_TEST_SECRET_KEY = os.environ.get("STRIPE_TEST_SECRET_KEY", "")
+STRIPE_TEST_WEBHOOK_SECRET = os.environ.get("STRIPE_TEST_WEBHOOK_SECRET", "")
+STRIPE_TEST_PRICE_PRO = os.environ.get("STRIPE_TEST_PRICE_PRO", "")
+STRIPE_TEST_PRICE_PACK = os.environ.get("STRIPE_TEST_PRICE_PACK", "")
+STRIPE_TEST_PORTAL_CONFIG = os.environ.get("STRIPE_TEST_PORTAL_CONFIG", "")
+PRO_MAX_VMS = int(os.environ.get("PRO_MAX_VMS", 5))          # concurrent VMs included in Pro
+PACK_VMS = int(os.environ.get("PACK_VMS", 5))                # VMs added per pack
 MAX_PACKS = 20
-PAID_STATUSES = ("active", "trialing", "past_due")           # past_due : Stripe relance encore le paiement
+PAID_STATUSES = ("active", "trialing", "past_due")           # past_due: Stripe is still retrying the payment
 WEBHOOK_TOLERANCE_S = 300
 
 
-def billing_enabled():
+def billing_enabled(test=False):
+    if test:
+        return bool(STRIPE_TEST_SECRET_KEY and STRIPE_TEST_PRICE_PRO)
     return bool(STRIPE_SECRET_KEY and STRIPE_PRICE_PRO)
 
 
+def _prices(test):
+    """(Pro price, pack price) for the requested Stripe mode."""
+    return (STRIPE_TEST_PRICE_PRO, STRIPE_TEST_PRICE_PACK) if test else (STRIPE_PRICE_PRO, STRIPE_PRICE_PACK)
+
+
 def _form(params, prefix=""):
-    """Encode un dictionnaire imbriqué à la manière de Stripe : a[b][0][c]=v."""
+    """Encodes a nested dictionary the Stripe way: a[b][0][c]=v."""
     out = []
     for k, v in params.items():
         key = f"{prefix}[{k}]" if prefix else str(k)
@@ -1327,14 +1392,16 @@ def _form(params, prefix=""):
     return out
 
 
-def stripe_call(method, path, params=None):
-    """Appel à l'API Stripe ; renvoie le JSON décodé. Les erreurs deviennent un 502 sans détail sensible."""
+def stripe_call(method, path, params=None, test=False):
+    """Calls the Stripe API; returns the decoded JSON. Errors become a 502 with no sensitive detail.
+    test=True: test mode account (benchmark accounts)."""
     data = urllib.parse.urlencode(_form(params or {})).encode() if method == "POST" else None
     url = "https://api.stripe.com/v1" + path
     if method != "POST" and params:
         url += "?" + urllib.parse.urlencode(_form(params))
     req = urllib.request.Request(url, data=data, method=method, headers={
-        "Authorization": f"Bearer {STRIPE_SECRET_KEY}", "Stripe-Version": "2024-06-20"})
+        "Authorization": f"Bearer {STRIPE_TEST_SECRET_KEY if test else STRIPE_SECRET_KEY}",
+        "Stripe-Version": "2024-06-20"})
     try:
         with urllib.request.urlopen(req, timeout=15) as r:
             return json.loads(r.read())
@@ -1366,7 +1433,7 @@ def is_pro(client):
 
 
 def on_free_plan(client):
-    """Un compte venu de l'inscription libre reste limité tant qu'il n'a pas d'abonnement payé."""
+    """An account from self-service sign-up stays limited until it has a paid subscription."""
     return client.startswith(SIGNUP_PREFIX) and not is_pro(client)
 
 
@@ -1377,13 +1444,13 @@ def plan_of(client):
 
 
 def max_lifetime(client):
-    """Durée de vie maximale d'une VM, comptée depuis sa création."""
+    """Maximum lifetime of a VM, counted from its creation."""
     return MAX_LIFETIME_S if on_free_plan(client) else max(MAX_LIFETIME_S, MAX_LIFETIME_PAID_S)
 
 
 def _lifetime_arg(value, client, age=0.0):
-    """Valide un "timeout" de VM (secondes restantes avant destruction) : entier, et la VM ne dépasse pas
-    le plafond du plan depuis sa création (age = âge actuel de la VM)."""
+    """Validates a VM "timeout" (seconds left before destruction): an integer, and the VM does not exceed
+    the plan's cap since its creation (age = current age of the VM)."""
     cap = max_lifetime(client)
     if isinstance(value, bool) or not isinstance(value, int) or value < 1:
         raise ApiError(400, "timeout must be a positive integer (seconds)")
@@ -1404,7 +1471,7 @@ def _keep_awake_arg(value, client):
 
 
 def set_keep_awake(vm_id, value, client):
-    """Active ou coupe le maintien en éveil. L'activer réveille une VM endormie."""
+    """Turns keep-awake on or off. Turning it on wakes a sleeping VM."""
     value = _keep_awake_arg(value, client)
     vm = get_vm(vm_id)
     with vm["lock"]:
@@ -1432,18 +1499,20 @@ def _billing_page(lang):
 
 
 def create_checkout(client, packs=0, lang="en"):
-    if not billing_enabled():
-        raise ApiError(503, "payments are not open yet")
+    test = is_bench_client(client)
+    if not billing_enabled(test):
+        raise ApiError(503, "test payments are not configured" if test else "payments are not open yet")
+    price_pro, price_pack = _prices(test)
     if isinstance(packs, bool) or not isinstance(packs, int) or not 0 <= packs <= MAX_PACKS:
         raise ApiError(400, f"packs must be an integer between 0 and {MAX_PACKS}")
-    if packs and not STRIPE_PRICE_PACK:
+    if packs and not price_pack:
         raise ApiError(503, "VM packs are not on sale yet")
     if is_pro(client):
         return update_packs(client, packs)
     b = billing_row(client) or {}
-    items = [{"price": STRIPE_PRICE_PRO, "quantity": 1}]
+    items = [{"price": price_pro, "quantity": 1}]
     if packs:
-        items.append({"price": STRIPE_PRICE_PACK, "quantity": packs})
+        items.append({"price": price_pack, "quantity": packs})
     params = {"mode": "subscription", "line_items": items, "client_reference_id": client,
               "metadata": {"client": client}, "subscription_data": {"metadata": {"client": client}},
               "allow_promotion_codes": True, "billing_address_collection": "required",
@@ -1457,44 +1526,50 @@ def create_checkout(client, packs=0, lang="en"):
         email = client_emails().get(client)
         if email:
             params["customer_email"] = email
-    s = stripe_call("POST", "/checkout/sessions", params)
+    s = stripe_call("POST", "/checkout/sessions", params, test=test)
     return {"url": s["url"]}
 
 
 def update_packs(client, packs):
-    """Client déjà Pro : change le nombre de packs sur son abonnement ; la différence est facturée tout de suite."""
+    """Client already on Pro: changes the number of packs on its subscription; the difference is billed right away."""
+    test = is_bench_client(client)
+    price_pack = _prices(test)[1]
     b = billing_row(client)
-    sub = stripe_call("GET", f"/subscriptions/{b['subscription']}")
-    item = next((it for it in sub["items"]["data"] if it["price"]["id"] == STRIPE_PRICE_PACK), None)
+    sub = stripe_call("GET", f"/subscriptions/{b['subscription']}", test=test)
+    item = next((it for it in sub["items"]["data"] if it["price"]["id"] == price_pack), None)
     pr = {"proration_behavior": "always_invoice"}
     if packs == (int(item["quantity"]) if item else 0):
         pass
     elif packs == 0:
-        stripe_call("DELETE", f"/subscription_items/{item['id']}", pr)
+        stripe_call("DELETE", f"/subscription_items/{item['id']}", pr, test=test)
     elif item:
-        stripe_call("POST", f"/subscription_items/{item['id']}", {"quantity": packs, **pr})
+        stripe_call("POST", f"/subscription_items/{item['id']}", {"quantity": packs, **pr}, test=test)
     else:
-        stripe_call("POST", "/subscription_items", {"subscription": sub["id"], "price": STRIPE_PRICE_PACK,
-                                                     "quantity": packs, **pr})
-    done = apply_subscription(stripe_call("GET", f"/subscriptions/{sub['id']}")) or {}
+        stripe_call("POST", "/subscription_items", {"subscription": sub["id"], "price": price_pack,
+                                                     "quantity": packs, **pr}, test=test)
+    done = apply_subscription(stripe_call("GET", f"/subscriptions/{sub['id']}", test=test), test=test) or {}
     return {"updated": True, "packs": done.get("packs", packs), "max_vms": done.get("max_vms")}
 
 
 def create_portal(client, lang="en"):
-    if not billing_enabled():
-        raise ApiError(503, "payments are not open yet")
+    test = is_bench_client(client)
+    if not billing_enabled(test):
+        raise ApiError(503, "test payments are not configured" if test else "payments are not open yet")
     b = billing_row(client)
     if not b or not b["customer"]:
         raise ApiError(404, "no subscription yet: subscribe to Pro first")
     params = {"customer": b["customer"], "return_url": _billing_page(lang), "locale": "fr" if lang == "fr" else "en"}
-    if STRIPE_PORTAL_CONFIG:
-        params["configuration"] = STRIPE_PORTAL_CONFIG
-    return {"url": stripe_call("POST", "/billing_portal/sessions", params)["url"]}
+    config = STRIPE_TEST_PORTAL_CONFIG if test else STRIPE_PORTAL_CONFIG
+    if config:
+        params["configuration"] = config
+    return {"url": stripe_call("POST", "/billing_portal/sessions", params, test=test)["url"]}
 
 
 def verify_stripe_signature(payload, header, now=None):
-    """Vérifie l'en-tête Stripe-Signature (HMAC-SHA256 de « t.corps ») ; lève ApiError(400) sinon."""
-    if not STRIPE_WEBHOOK_SECRET:
+    """Checks the Stripe-Signature header (HMAC-SHA256 of "t.body"); raises ApiError(400) otherwise.
+    Returns "live" or "test" depending on the secret that signed: it, not the body, sets the mode."""
+    keys = [(m, k) for m, k in (("live", STRIPE_WEBHOOK_SECRET), ("test", STRIPE_TEST_WEBHOOK_SECRET)) if k]
+    if not keys:
         raise ApiError(503, "webhook not configured")
     now = time.time() if now is None else now
     parts = [p.split("=", 1) for p in (header or "").split(",") if "=" in p]
@@ -1506,20 +1581,24 @@ def verify_stripe_signature(payload, header, now=None):
         raise ApiError(400, "bad signature") from None
     if abs(now - ts_i) > WEBHOOK_TOLERANCE_S:
         raise ApiError(400, "bad signature")
-    expected = hmac.new(STRIPE_WEBHOOK_SECRET.encode(), f"{ts}.".encode() + payload, hashlib.sha256).hexdigest()
-    if not any(hmac.compare_digest(expected, s) for s in sigs):
-        raise ApiError(400, "bad signature")
+    for mode, key in keys:
+        expected = hmac.new(key.encode(), f"{ts}.".encode() + payload, hashlib.sha256).hexdigest()
+        if any(hmac.compare_digest(expected, s) for s in sigs):
+            return mode
+    raise ApiError(400, "bad signature")
 
 
-def apply_subscription(sub):
-    """Met le client en phase avec un objet abonnement Stripe : statut, packs, quota de VM simultanées."""
+def apply_subscription(sub, test=False):
+    """Syncs the client with a Stripe subscription object: status, packs, concurrent VM quota.
+    test=True: subscription from the Stripe test account, which only applies to a benchmark account."""
     client = (sub.get("metadata") or {}).get("client")
-    if not client:
+    if not client or (test and not is_bench_client(client)):
         return None
+    price_pro, price_pack = _prices(test)
     items = (sub.get("items") or {}).get("data") or []
-    has_pro = any((it.get("price") or {}).get("id") == STRIPE_PRICE_PRO for it in items)
+    has_pro = any((it.get("price") or {}).get("id") == price_pro for it in items)
     packs = sum(int(it.get("quantity") or 0) for it in items
-                if STRIPE_PRICE_PACK and (it.get("price") or {}).get("id") == STRIPE_PRICE_PACK)
+                if price_pack and (it.get("price") or {}).get("id") == price_pack)
     status = sub.get("status") or ""
     if not has_pro and status in PAID_STATUSES:
         status = "no_pro_item"
@@ -1532,14 +1611,14 @@ def apply_subscription(sub):
             old = con.execute("SELECT subscription, status, prev_max_vms FROM billing WHERE client=?",
                               (client,)).fetchone()
             if old and old[0] and old[0] != sub.get("id") and old[1] in PAID_STATUSES and status not in PAID_STATUSES:
-                return None             # fin d'un ancien abonnement alors qu'un autre est actif : on l'ignore
+                return None             # end of an old subscription while another one is active: ignore it
             was_paid = bool(old and old[1] in PAID_STATUSES)
             prev = old[2] if old and old[2] is not None else cl[0]
             paid = status in PAID_STATUSES
             if paid:
                 max_vms = PRO_MAX_VMS + PACK_VMS * packs
                 if not was_paid:
-                    prev = cl[0]        # quota d'avant Pro, rendu à la résiliation
+                    prev = cl[0]        # pre-Pro quota, restored on cancellation
             else:
                 max_vms = SIGNUP_MAX_VMS if client.startswith(SIGNUP_PREFIX) else prev
             con.execute("INSERT INTO billing (client, customer, subscription, status, packs, prev_max_vms, updated) "
@@ -1554,18 +1633,18 @@ def apply_subscription(sub):
     return {"client": client, "status": status, "packs": packs, "max_vms": max_vms}
 
 
-def handle_stripe_event(event):
+def handle_stripe_event(event, test=False):
     t = event.get("type", "")
     obj = (event.get("data") or {}).get("object") or {}
     if t.startswith("customer.subscription."):
-        return apply_subscription(obj)
+        return apply_subscription(obj, test=test)
     if t == "checkout.session.completed" and obj.get("mode") == "subscription" and obj.get("subscription"):
-        # L'abonnement porte déjà le client dans ses métadonnées ; on le relit pour avoir son état exact.
-        return apply_subscription(stripe_call("GET", f"/subscriptions/{obj['subscription']}"))
+        # The subscription already carries the client in its metadata; re-read it to get its exact state.
+        return apply_subscription(stripe_call("GET", f"/subscriptions/{obj['subscription']}", test=test), test=test)
     return None
 
 
-# ---------- Supervision (clients admin) ----------
+# ---------- Monitoring (admin clients) ----------
 def _read(path):
     try:
         with open(path) as f:
@@ -1575,11 +1654,11 @@ def _read(path):
 
 
 def _vm_resources(vm):
-    """Mémoire réellement occupée sur l'hôte et temps CPU consommé par le Firecracker de la VM."""
+    """Memory actually used on the host and CPU time consumed by the VM's Firecracker."""
     proc = vm.get("proc")
     pid = getattr(proc, "pid", None)
     if vm["state"] not in ("running", "paused", "booting") or pid is None:
-        return {"rss_mib": 0, "cpu_usec": None}      # hibernée : plus de processus, RAM rendue à l'hôte
+        return {"rss_mib": 0, "cpu_usec": None}      # hibernated: no process left, RAM returned to the host
     rss = None
     for line in _read(f"{PROC_ROOT}/{pid}/status").splitlines():
         if line.startswith("VmRSS:"):
@@ -1591,7 +1670,7 @@ def _vm_resources(vm):
                 cpu = int(line.split()[1])
     else:
         fields = _read(f"{PROC_ROOT}/{pid}/stat").rsplit(")", 1)[-1].split()
-        if len(fields) > 12:     # utime et stime, en ticks d'horloge
+        if len(fields) > 12:     # utime and stime, in clock ticks
             cpu = (int(fields[11]) + int(fields[12])) * 1_000_000 // os.sysconf("SC_CLK_TCK")
     return {"rss_mib": rss, "cpu_usec": cpu}
 
@@ -1602,7 +1681,7 @@ def host_stats():
         k, _, v = line.partition(":")
         if k in ("MemTotal", "MemAvailable") and v.split():
             mem[k] = int(v.split()[0]) // 1024
-    ticks = _read(f"{PROC_ROOT}/stat").split("\n", 1)[0].split()[1:]      # ligne « cpu » : tous les cœurs
+    ticks = _read(f"{PROC_ROOT}/stat").split("\n", 1)[0].split()[1:]      # "cpu" line: all cores
     ticks = [int(t) for t in ticks] if ticks else []
     load = _read(f"{PROC_ROOT}/loadavg").split()
     try:
@@ -1618,7 +1697,7 @@ def host_stats():
 
 
 def client_emails():
-    """E-mail de chaque client venu de l'inscription libre ou de la liste d'attente (pour le tableau de bord admin)."""
+    """Email of each client from self-service sign-up or the waitlist (for the admin dashboard)."""
     con = db()
     rows = con.execute("SELECT client, email FROM waitlist WHERE client IS NOT NULL "
                        "UNION ALL SELECT client, email FROM signups WHERE client IS NOT NULL").fetchall()
@@ -1627,7 +1706,7 @@ def client_emails():
 
 
 def admin_stats():
-    """Vue d'ensemble pour le tableau de bord. Aucune donnée de VM : seulement tailles, états et compteurs."""
+    """Overview for the dashboard. No VM data: only sizes, states and counters."""
     vms = []
     for vm in list(VMS.values()):
         vms.append({**public(vm), **_vm_resources(vm), "jailed": vm["jailed"], "zdr": vm["zdr"]})
@@ -1645,24 +1724,24 @@ def admin_stats():
             "jailer": JAILER, "zdr": ZDR, "vms": sorted(vms, key=lambda v: v["created"]), "clients": clients}
 
 
-# ---------- Inférence (passerelle vers des modèles servis en Europe) ----------
-# Point d'accès compatible OpenAI (/v1/models, /v1/chat/completions) qui relaie vers un fournisseur européen
-# (OVHcloud AI Endpoints par défaut, servi depuis la France). Même règle que pour les VM : ni les prompts ni les
-# réponses ne sont journalisés ou stockés ; on ne garde que les compteurs de tokens par client, mois et modèle.
+# ---------- Inference (gateway to models served in Europe) ----------
+# OpenAI-compatible endpoint (/v1/models, /v1/chat/completions) that relays to a European provider
+# (OVHcloud AI Endpoints by default, served from France). Same rule as for VMs: neither prompts nor
+# responses are logged or stored; we keep only token counters per client, month and model.
 INFERENCE_URL = os.environ.get("INFERENCE_URL", "https://oai.endpoints.kepler.ai.cloud.ovh.net/v1").rstrip("/")
 INFERENCE_KEY = os.environ.get("INFERENCE_KEY", "")
 INFERENCE_PROVIDER = os.environ.get("INFERENCE_PROVIDER", "OVHcloud AI Endpoints (France)")
-# Sans clé, le fournisseur sert en anonyme avec un débit très bas, partagé par tous nos clients : réservé aux essais.
+# Without a key, the provider serves anonymously at a very low rate, shared by all our clients: for trials only.
 INFERENCE_ALLOW_ANON = os.environ.get("INFERENCE_ALLOW_ANON", "0").lower() in ("1", "true", "yes", "on")
 INFERENCE_MODELS = [m.strip() for m in os.environ.get("INFERENCE_MODELS", ",".join((
     "Qwen3.5-397B-A17B", "Qwen3.8-27B", "qwen3.6-35b-a3b", "DeepSeek-V4.1-Flash-1017", "gpt-oss-120b",
     "gpt-oss-20b", "Mistral-Small-3.2-24B-Instruct-2506", "Meta-Llama-3_3-70B-Instruct", "gemma-4-26b-a4b",
     "nemotron3-nano-30b", "laguna-xs-2.1", "Qwen3.5-9B"))).split(",") if m.strip()]
-# Budget mensuel, au prix du fournisseur (USD), inclus pendant la bêta. Au-delà : 402 jusqu'au 1er du mois.
+# Monthly budget, at the provider's price (USD), included during the beta. Beyond it: 402 until the 1st of the month.
 INFERENCE_BUDGET_FREE_USD = float(os.environ.get("INFERENCE_BUDGET_FREE_USD", 1))
 INFERENCE_BUDGET_PRO_USD = float(os.environ.get("INFERENCE_BUDGET_PRO_USD", 10))
 INFERENCE_TIMEOUT_S = 300
-INFERENCE_MAX_BODY_BYTES = 8 << 20        # les agents envoient de longs contextes
+INFERENCE_MAX_BODY_BYTES = 8 << 20        # agents send long contexts
 CATALOG_TTL_S = 3600
 _CATALOG = {"at": 0.0, "models": {}}
 _CATALOG_LOCK = threading.Lock()
@@ -1680,7 +1759,7 @@ def _upstream_headers():
 
 
 def fetch_catalog():
-    """Liste du fournisseur ({id: infos}) ; lève OSError ou ValueError si elle est indisponible."""
+    """Provider's list ({id: info}); raises OSError or ValueError if it is unavailable."""
     req = urllib.request.Request(INFERENCE_URL + "/models", headers=_upstream_headers())
     with urllib.request.urlopen(req, timeout=15) as r:
         data = json.loads(r.read()).get("data", [])
@@ -1694,7 +1773,7 @@ def fetch_catalog():
 
 
 def inference_catalog():
-    """Modèles proposés (liste blanche ∩ catalogue du fournisseur), avec leurs prix ; mis en cache une heure."""
+    """Models offered (allowlist ∩ provider catalogue), with their prices; cached for an hour."""
     with _CATALOG_LOCK:
         if clock() - _CATALOG["at"] > CATALOG_TTL_S or not _CATALOG["models"]:
             try:
@@ -1702,7 +1781,7 @@ def inference_catalog():
                 _CATALOG["models"] = {m: live[m] for m in INFERENCE_MODELS if m in live}
                 _CATALOG["at"] = clock()
             except (OSError, ValueError, KeyError) as e:
-                print(f"inférence : catalogue indisponible ({type(e).__name__})")
+                print(f"inference: catalogue unavailable ({type(e).__name__})")
                 if not _CATALOG["models"]:
                     raise ApiError(502, "model catalogue unavailable, try again later") from None
         return dict(_CATALOG["models"])
@@ -1724,7 +1803,7 @@ def inference_spent(client_name, now=None):
 
 
 def record_inference(client_name, model, usage_obj, prices):
-    """Ajoute les tokens d'une réponse aux compteurs du mois. Seuls des nombres sont écrits."""
+    """Adds a response's tokens to the month's counters. Only numbers are written."""
     if not isinstance(usage_obj, dict):
         return
     pt, ct = int(usage_obj.get("prompt_tokens") or 0), int(usage_obj.get("completion_tokens") or 0)
@@ -1760,7 +1839,7 @@ def public_models():
 
 
 def prepare_completion(client, body):
-    """Vérifie la requête et le budget ; renvoie (corps à transmettre, prix du modèle)."""
+    """Checks the request and the budget; returns (body to forward, model price)."""
     if not inference_enabled():
         raise ApiError(503, "inference is not open yet")
     model = body.get("model")
@@ -1782,10 +1861,10 @@ def prepare_completion(client, body):
     return body, cat[model]
 
 
-# ---------- DPA (accord de sous-traitance RGPD) ----------
-# Le texte fait foi sur le site (/dpa, /dpa.md). L'API garde la version en vigueur et qui l'a acceptée,
-# quand et au nom de quelle société : rien d'autre.
-# Tant que le texte n'est pas publié sur le site, les routes DPA répondent comme si elles n'existaient pas.
+# ---------- DPA (GDPR data processing agreement) ----------
+# The text on the site is authoritative (/dpa, /dpa.md). The API keeps the current version and who accepted it,
+# when, and on behalf of which company: nothing else.
+# Until the text is published on the site, the DPA routes respond as if they did not exist.
 DPA_PUBLISHED = os.environ.get("DPA_PUBLISHED", "").lower() in ("1", "true", "yes", "on")
 DPA_VERSION = os.environ.get("DPA_VERSION", "2026-12-11")
 DPA_URL = os.environ.get("DPA_URL", "https://usehangar.ai/dpa")
@@ -1821,7 +1900,7 @@ def accept_dpa(client, b):
         raise ApiError(409, f"the current DPA is version {DPA_VERSION}: read it at {DPA_URL}, then accept that version")
     company, signer, title = _dpa_field(b, "company"), _dpa_field(b, "name"), _dpa_field(b, "title", required=False)
     with db() as con:
-        # Une acceptation est un acte daté : la refaire ne l'écrase pas.
+        # An acceptance is a dated act: repeating it does not overwrite it.
         con.execute("INSERT OR IGNORE INTO dpa (client, version, accepted, company, signer, title) VALUES (?,?,?,?,?,?)",
                     (client, DPA_VERSION, time.time(), company, signer, title))
     return dpa_accepted(client)
@@ -1858,7 +1937,7 @@ class Handler(BaseHTTPRequestHandler):
     def _owned_vm(self, vm_id):
         vm = get_vm(vm_id)
         if not self.client["admin"] and vm["client"] != self.client["name"]:
-            raise ApiError(404, "unknown vm")     # ne révèle pas l'existence des VM des autres
+            raise ApiError(404, "unknown vm")     # does not reveal that other clients' VMs exist
         return vm
 
     def _body(self):
@@ -1869,7 +1948,7 @@ class Handler(BaseHTTPRequestHandler):
         if n < 0:
             raise ApiError(400, "invalid Content-Length")
         if n > MAX_BODY_BYTES:
-            self.close_connection = True      # le corps n'est pas lu : la connexion ne peut pas resservir
+            self.close_connection = True      # the body is not read: the connection cannot be reused
             raise ApiError(413, f"body too large ({MAX_BODY_BYTES} bytes at most)")
         try:
             b = json.loads(self.rfile.read(n) or b"{}")
@@ -1880,7 +1959,7 @@ class Handler(BaseHTTPRequestHandler):
         return b
 
     def _dashboard(self):
-        # Page statique sans aucune donnée : elle demande la clé admin puis interroge /admin/stats.
+        # Static page with no data at all: it asks for the admin key, then queries /admin/stats.
         try:
             with open(DASHBOARD, "rb") as f:
                 body = f.read()
@@ -1897,8 +1976,8 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(body)
 
     def _preview_auth(self):
-        # Appelé par Caddy (forward_auth) avec l'hôte d'origine ; jamais exposé par le site de l'API (bloqué dans Caddy).
-        # 2xx : Caddy relaie vers X-Hangar-Upstream. Sinon cette réponse est montrée telle quelle au visiteur.
+        # Called by Caddy (forward_auth) with the original host; never exposed by the API site (blocked in Caddy).
+        # 2xx: Caddy relays to X-Hangar-Upstream. Otherwise this response is shown as is to the visitor.
         try:
             vm, port = preview_target(self.headers.get("X-Forwarded-Host"))
         except ApiError as e:
@@ -1910,7 +1989,7 @@ class Handler(BaseHTTPRequestHandler):
             self.end_headers()
             return self.wfile.write(body)
         except Exception as e:  # noqa: BLE001
-            print("aperçu :", type(e).__name__, e)
+            print("preview:", type(e).__name__, e)
             return self._send(502, {"error": "the VM could not be woken up"})
         self.send_response(200)
         self.send_header("X-Hangar-Upstream", f"{vm['ip']}:{port}")
@@ -1918,7 +1997,7 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
 
     def _waitlist(self, method):
-        """Inscription publique depuis le site : pas de clé, mais origine, débit et taille bornés."""
+        """Public sign-up from the site: no key, but origin, rate and size are bounded."""
         origin = self.headers.get("Origin", "")
         cors = [("Vary", "Origin")]
         if origin in WAITLIST_ORIGINS:
@@ -1930,22 +2009,22 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(404, {"error": "unknown route"}, cors)
         try:
             b = self._body()
-            # Derrière Caddy, la dernière adresse de X-Forwarded-For est celle que Caddy a vue.
+            # Behind Caddy, the last address in X-Forwarded-For is the one Caddy saw.
             ip = (self.headers.get("X-Forwarded-For", "").split(",")[-1].strip() or self.client_address[0])
             if not waitlist_allowed(ip):
                 raise ApiError(429, "too many requests, try again later")
-            if not b.get("website"):          # champ piège invisible : seuls les robots le remplissent
+            if not b.get("website"):          # invisible honeypot field: only bots fill it in
                 add_waitlist(b.get("email"), b.get("source", ""), b.get("company"), b.get("plan"),
                              b.get("usecase"), b.get("lang"))
             return self._send(200, {"ok": True}, cors)
         except ApiError as e:
             return self._send(e.status, {"error": str(e)}, cors)
         except Exception as e:  # noqa: BLE001
-            print(f"erreur 500 POST /waitlist : {type(e).__name__}")     # sans le message : il pourrait citer l'e-mail
+            print(f"error 500 POST /waitlist: {type(e).__name__}")     # without the message: it could quote the email
             return self._send(500, {"error": "internal error"}, cors)
 
     def _signup(self, method, path):
-        """Inscription publique : mêmes bornes d'origine et de débit que la liste d'attente."""
+        """Public sign-up: same origin and rate bounds as the waitlist."""
         origin = self.headers.get("Origin", "")
         cors = [("Vary", "Origin"), ("Cache-Control", "no-store")]
         if origin in WAITLIST_ORIGINS:
@@ -1961,19 +2040,22 @@ class Handler(BaseHTTPRequestHandler):
             b = self._body()
             ip = (self.headers.get("X-Forwarded-For", "").split(",")[-1].strip() or self.client_address[0])
             if path == "/signup/confirm":
-                # Compteur à part : cliquer sur son lien ne doit pas buter sur la limite des demandes de lien.
-                if not waitlist_allowed(ip, "confirm:", SIGNUP_CONFIRMS_PER_IP_HOUR):
+                # Separate counter: clicking one's link must not hit the link request limit.
+                if (not bench_signup("token_sha256", b.get("token"))
+                        and not waitlist_allowed(ip, "confirm:", SIGNUP_CONFIRMS_PER_IP_HOUR)):
                     raise ApiError(429, "too many requests, try again later")
                 return self._send(200, confirm_signup(b.get("token")), cors)
             if path == "/signup/poll":
-                if not waitlist_allowed(ip, "poll:", SIGNUP_POLLS_PER_IP_HOUR):
+                if (not bench_signup("poll_sha256", b.get("poll_token"))
+                        and not waitlist_allowed(ip, "poll:", SIGNUP_POLLS_PER_IP_HOUR)):
                     raise ApiError(429, "too many requests, slow down")
                 out = poll_signup(b.get("poll_token"))
                 return self._send(200 if out["status"] == "ready" else 202, out, cors)
-            if not waitlist_allowed(ip):
+            bench = isinstance(b.get("email"), str) and is_bench_email(b["email"].strip().lower())
+            if not bench and not waitlist_allowed(ip):
                 raise ApiError(429, "too many requests, try again later")
             agent = b.get("agent") is True
-            if not b.get("website"):          # champ piège invisible : seuls les robots le remplissent
+            if not b.get("website"):          # invisible honeypot field: only bots fill it in
                 poll = request_signup(b.get("email"), b.get("lang"), agent)
             else:
                 poll = _new_poll_token(time.time()) if agent else None
@@ -1986,28 +2068,28 @@ class Handler(BaseHTTPRequestHandler):
         except ApiError as e:
             return self._send(e.status, {"error": str(e)}, cors)
         except Exception as e:  # noqa: BLE001
-            print(f"erreur 500 POST {path} : {type(e).__name__}")       # sans le message : il pourrait citer l'e-mail
+            print(f"error 500 POST {path}: {type(e).__name__}")       # without the message: it could quote the email
             return self._send(500, {"error": "internal error"}, cors)
 
     def _stripe_webhook(self):
-        """Événements Stripe : pas de clé API, mais une signature HMAC vérifiée sur le corps brut."""
+        """Stripe events: no API key, but an HMAC signature checked on the raw body."""
         try:
             n = int(self.headers.get("Content-Length") or 0)
             if not 0 <= n <= MAX_BODY_BYTES:
                 raise ApiError(413, "body too large")
             payload = self.rfile.read(n)
-            verify_stripe_signature(payload, self.headers.get("Stripe-Signature"))
+            mode = verify_stripe_signature(payload, self.headers.get("Stripe-Signature"))
             event = json.loads(payload)
-            handle_stripe_event(event)
+            handle_stripe_event(event, test=mode == "test")
             return self._send(200, {"received": True})
         except ApiError as e:
             return self._send(e.status, {"error": str(e)})
         except Exception as e:  # noqa: BLE001
-            print(f"erreur 500 POST /stripe/webhook : {type(e).__name__}")
-            return self._send(500, {"error": "internal error"})       # Stripe réessaiera
+            print(f"error 500 POST /stripe/webhook: {type(e).__name__}")
+            return self._send(500, {"error": "internal error"})       # Stripe will retry
 
     def _billing(self, method, path):
-        """Paiement et portail, appelés depuis la page /billing du site avec la clé API du client."""
+        """Checkout and portal, called from the site's /billing page with the client's API key."""
         origin = self.headers.get("Origin", "")
         cors = [("Vary", "Origin"), ("Cache-Control", "no-store")]
         if origin in WAITLIST_ORIGINS:
@@ -2031,12 +2113,12 @@ class Handler(BaseHTTPRequestHandler):
         except ApiError as e:
             return self._send(e.status, {"error": str(e)}, cors)
         except Exception as e:  # noqa: BLE001
-            print(f"erreur 500 POST {path} : {type(e).__name__}")
+            print(f"error 500 POST {path}: {type(e).__name__}")
             return self._send(500, {"error": "internal error"}, cors)
 
     def _inference(self, method, path):
-        """Passerelle OpenAI : /v1/models est public, /v1/chat/completions demande une clé Hangar.
-        Rien du contenu n'est journalisé : seules des erreurs sans détail et des compteurs de tokens."""
+        """OpenAI gateway: /v1/models is public, /v1/chat/completions requires a Hangar key.
+        No content is logged: only errors without details and token counters."""
         cors = [("Access-Control-Allow-Origin", "*"), ("Access-Control-Allow-Headers", "Authorization, Content-Type"),
                 ("Access-Control-Allow-Methods", "GET, POST, OPTIONS"), ("Cache-Control", "no-store")]
         if method == "OPTIONS":
@@ -2071,7 +2153,7 @@ class Handler(BaseHTTPRequestHandler):
                 up = urllib.request.urlopen(req, timeout=INFERENCE_TIMEOUT_S)
             except urllib.error.HTTPError as e:
                 status = e.code if e.code in (400, 413, 422, 429) else 502
-                print(f"inférence : le fournisseur a répondu {e.code}")
+                print(f"inference: the provider returned {e.code}")
                 detail = "rate limited by the model provider, retry shortly" if status == 429 else \
                     "the model provider rejected the request" if status != 502 else "model provider error"
                 try:
@@ -2082,7 +2164,7 @@ class Handler(BaseHTTPRequestHandler):
                     pass
                 raise ApiError(status, detail) from None
             except (urllib.error.URLError, TimeoutError, OSError):
-                print("inférence : fournisseur injoignable")
+                print("inference: provider unreachable")
                 raise ApiError(502, "model provider unreachable, try again later") from None
             with up:
                 if not body.get("stream"):
@@ -2097,7 +2179,7 @@ class Handler(BaseHTTPRequestHandler):
                     self.end_headers()
                     self.wfile.write(raw)
                     return
-                # Flux SSE relayé ligne à ligne ; le dernier bloc porte l'usage (stream_options.include_usage).
+                # SSE stream relayed line by line; the last chunk carries the usage (stream_options.include_usage).
                 self.close_connection = True
                 self.send_response(200)
                 for k, v in [("Content-Type", "text/event-stream"), ("X-Accel-Buffering", "no"),
@@ -2118,14 +2200,14 @@ class Handler(BaseHTTPRequestHandler):
                             self.wfile.flush()
                     self.wfile.flush()
                 except (OSError, TimeoutError):
-                    pass                        # client parti ou fournisseur coupé : on compte ce qui a été servi
+                    pass                        # client gone or provider cut off: count what was served
                 finally:
                     record_inference(c["name"], body["model"], used, prices)
                 return
         except ApiError as e:
             return self._send(e.status, {"error": {"message": str(e), "code": e.status}}, cors)
         except Exception as e:  # noqa: BLE001
-            print(f"erreur 500 {method} {path} : {type(e).__name__}")     # sans message : il pourrait citer le prompt
+            print(f"error 500 {method} {path}: {type(e).__name__}")     # no message: it could quote the prompt
             return self._send(500, {"error": {"message": "internal error", "code": 500}}, cors)
 
     def _route(self, method):
@@ -2140,14 +2222,14 @@ class Handler(BaseHTTPRequestHandler):
             return self._billing(method, path)
         if path.startswith("/v1/"):
             return self._inference(method, path)
-        if path == "/health" and method in ("GET", "OPTIONS"):     # public : lu par la page de statut du site
+        if path == "/health" and method in ("GET", "OPTIONS"):     # public: read by the site's status page
             h = health()
             who = authenticate(self.headers.get("Authorization"))
             if not (who and who["admin"]):
-                h = {"status": h["status"]}         # public : un seul mot. Le détail des contrôles demande une clé admin.
+                h = {"status": h["status"]}         # public: a single word. Check details require an admin key.
             return self._send(200 if method == "OPTIONS" or h["status"] == "ok" else 503, {} if method == "OPTIONS" else h,
                               [("Access-Control-Allow-Origin", "*"), ("Cache-Control", "no-store")])
-        if DPA_PUBLISHED and path == "/dpa" and method in ("GET", "OPTIONS"):        # public : la version en vigueur et où la lire
+        if DPA_PUBLISHED and path == "/dpa" and method in ("GET", "OPTIONS"):        # public: current version and where to read it
             who = authenticate(self.headers.get("Authorization"))
             info = dpa_info() if who is None else {**dpa_info(), "accepted": dpa_accepted(who["name"])}
             return self._send(200, {} if method == "OPTIONS" else info,
@@ -2181,9 +2263,9 @@ class Handler(BaseHTTPRequestHandler):
                     raise ApiError(403, "admin clients only")
                 return self._send(200, list_dpa())
             if method == "POST" and parts == ["vms"]:
-                b = self._body()   # le client est celui de la clé : un champ "client" du corps est ignoré
+                b = self._body()   # the client is the key's owner: a "client" field in the body is ignored
                 internet = b.get("internet", False)
-                if not isinstance(internet, bool):     # "false" (texte) ouvrirait Internet par erreur
+                if not isinstance(internet, bool):     # "false" (a string) would open the internet by mistake
                     raise ApiError(400, "internet must be true or false")
                 if internet and not SIGNUP_INTERNET and on_free_plan(c["name"]):
                     raise ApiError(403, "internet access is not included in the free plan")
@@ -2200,9 +2282,9 @@ class Handler(BaseHTTPRequestHandler):
                     vm = create_vm(b.get("mem_mib", 1024), b.get("vcpus", DEFAULT_VCPUS), internet, c["name"],
                                    None if c["admin"] else c["max_vms"], lifetime, keep_awake)
                 except ApiError:
-                    raise                           # demande refusée (quota, taille) : l'API va bien
+                    raise                           # request refused (quota, size): the API is fine
                 except Exception:
-                    HEALTH["boot_ok"] = False       # la VM n'a pas démarré : visible sur /health
+                    HEALTH["boot_ok"] = False       # the VM did not boot: visible on /health
                     raise
                 HEALTH["boot_ok"] = True
                 return self._send(201, vm)
@@ -2268,9 +2350,9 @@ class Handler(BaseHTTPRequestHandler):
         except subprocess.TimeoutExpired:
             self._send(504, {"error": "timeout"})
         except Exception as e:  # noqa: BLE001
-            # Journalisé pour le diagnostic : ces messages viennent de l'hôte (Firecracker, ip, cryptsetup),
-            # jamais des commandes ni des sorties du client.
-            print(f"erreur 500 {method} {self.path.split('?', 1)[0]} : {type(e).__name__}: {e}")
+            # Logged for diagnostics: these messages come from the host (Firecracker, ip, cryptsetup),
+            # never from the client's commands or outputs.
+            print(f"error 500 {method} {self.path.split('?', 1)[0]}: {type(e).__name__}: {e}")
             self._send(500, {"error": str(e)})
 
     def do_GET(self):
@@ -2286,80 +2368,108 @@ class Handler(BaseHTTPRequestHandler):
         self._route("OPTIONS")
 
 
-def billing_setup():
-    """Configure Stripe une fois la clé secrète dans /etc/hangar/api.env : retrouve les prix des deux produits,
-    crée le webhook et la configuration du portail, et écrit les identifiants dans le fichier d'environnement.
-    N'affiche aucun secret."""
-    global STRIPE_SECRET_KEY, STRIPE_WEBHOOK_SECRET, STRIPE_PORTAL_CONFIG
+def billing_setup(test=False):
+    """Sets up Stripe once the secret key is in /etc/hangar/api.env: finds the prices of both products,
+    creates the webhook and the portal configuration, and writes the ids to the environment file.
+    test=True: same thing on the test mode account (STRIPE_TEST_…), for benchmark accounts; if they are missing,
+    the products are recreated there at the same prices as the live ones. Prints no secret."""
+    global STRIPE_SECRET_KEY, STRIPE_WEBHOOK_SECRET, STRIPE_PORTAL_CONFIG, STRIPE_TEST_SECRET_KEY
     env = "/etc/hangar/api.env"
     conf = {}
-    if os.path.exists(env):           # lu ici : le fichier ne se « source » pas (MAIL_FROM contient des espaces)
+    if os.path.exists(env):           # read here: the file cannot be sourced (MAIL_FROM contains spaces)
         with open(env) as f:
             conf = dict(l.split("=", 1) for l in f.read().splitlines() if "=" in l and not l.startswith("#"))
+    pre = "STRIPE_TEST_" if test else "STRIPE_"
     STRIPE_SECRET_KEY = STRIPE_SECRET_KEY or conf.get("STRIPE_SECRET_KEY", "").strip()
-    STRIPE_WEBHOOK_SECRET = STRIPE_WEBHOOK_SECRET or conf.get("STRIPE_WEBHOOK_SECRET", "").strip()
-    STRIPE_PORTAL_CONFIG = STRIPE_PORTAL_CONFIG or conf.get("STRIPE_PORTAL_CONFIG", "").strip()
-    if not STRIPE_SECRET_KEY:
-        sys.exit("STRIPE_SECRET_KEY manquant (dans l'environnement ou /etc/hangar/api.env)")
-    prices = stripe_call("GET", "/prices", {"active": True, "type": "recurring", "limit": 100,
-                                             "expand": ["data.product"]})["data"]
-    def find(name):
-        m = [p for p in prices if (p.get("product") or {}).get("name") == name and p.get("currency") == "eur"]
-        if len(m) != 1:
-            sys.exit(f"produit « {name} » : {len(m)} prix mensuel en EUR trouvé(s), il en faut exactement un")
-        return m[0]
-    pro, pack = find("Hangar Pro"), find("Hangar +5 VMs")
-    out = {"STRIPE_PRICE_PRO": pro["id"], "STRIPE_PRICE_PACK": pack["id"]}
+    STRIPE_TEST_SECRET_KEY = STRIPE_TEST_SECRET_KEY or conf.get("STRIPE_TEST_SECRET_KEY", "").strip()
+    key = STRIPE_TEST_SECRET_KEY if test else STRIPE_SECRET_KEY
+    hook_secret = os.environ.get(pre + "WEBHOOK_SECRET", "") or conf.get(pre + "WEBHOOK_SECRET", "").strip()
+    portal = os.environ.get(pre + "PORTAL_CONFIG", "") or conf.get(pre + "PORTAL_CONFIG", "").strip()
+    if not key:
+        sys.exit(f"{pre}SECRET_KEY missing (in the environment or /etc/hangar/api.env)")
+    if test and not key.startswith(("sk_test_", "rk_test_")):
+        sys.exit("STRIPE_TEST_SECRET_KEY must be a test mode key (sk_test_… or rk_test_…)")
+
+    def call(method, path, params=None):
+        return stripe_call(method, path, params, test=test)
+
+    def recurring(t):
+        return stripe_call("GET", "/prices", {"active": True, "type": "recurring", "limit": 100,
+                                              "expand": ["data.product"]}, test=t)["data"]
+    prices = recurring(test)
+
+    def find(name, pool, required=True):
+        m = [p for p in pool if (p.get("product") or {}).get("name") == name and p.get("currency") == "eur"]
+        if len(m) != 1 and required:
+            sys.exit(f"product '{name}': {len(m)} monthly EUR price(s) found, exactly one is required")
+        return m[0] if len(m) == 1 else None
+
+    found = {}
+    for name in ("Hangar Pro", "Hangar +5 VMs"):
+        found[name] = find(name, prices, required=not test)
+        if found[name] is None:       # empty test mode: copy of the live price (amount, currency, interval)
+            if not STRIPE_SECRET_KEY:
+                sys.exit(f"'{name}' missing from test mode and STRIPE_SECRET_KEY missing to copy it")
+            live = find(name, recurring(False))
+            prod = call("POST", "/products", {"name": name})
+            found[name] = call("POST", "/prices", {
+                "product": prod["id"], "currency": live["currency"], "unit_amount": live["unit_amount"],
+                "recurring": {"interval": live["recurring"]["interval"]},
+                "tax_behavior": live.get("tax_behavior") or "unspecified"})
+            print(f"Test mode: product '{name}' created at the same price as the live one")
+    pro, pack = found["Hangar Pro"], found["Hangar +5 VMs"]
+    out = {pre + "PRICE_PRO": pro["id"], pre + "PRICE_PACK": pack["id"]}
     url = os.environ.get("PUBLIC_API_URL", "https://api.usehangar.ai") + "/stripe/webhook"
-    hooks = stripe_call("GET", "/webhook_endpoints", {"limit": 100})["data"]
-    if not STRIPE_WEBHOOK_SECRET or not any(h["url"] == url for h in hooks):
+    hooks = call("GET", "/webhook_endpoints", {"limit": 100})["data"]
+    if not hook_secret or not any(h["url"] == url for h in hooks):
         for h in hooks:
-            if h["url"] == url:          # secret perdu : on recrée le point d'entrée pour en obtenir un nouveau
-                stripe_call("DELETE", f"/webhook_endpoints/{h['id']}")
-        h = stripe_call("POST", "/webhook_endpoints", {"url": url, "api_version": "2024-06-20",
-                        "description": "Hangar API: plan and VM quota", "enabled_events": [
-                            "checkout.session.completed", "customer.subscription.created",
-                            "customer.subscription.updated", "customer.subscription.deleted"]})
-        out["STRIPE_WEBHOOK_SECRET"] = h["secret"]
-    if not STRIPE_PORTAL_CONFIG:
-        cfg = stripe_call("POST", "/billing_portal/configurations", {
+            if h["url"] == url:          # secret lost: recreate the endpoint to get a new one
+                call("DELETE", f"/webhook_endpoints/{h['id']}")
+        h = call("POST", "/webhook_endpoints", {"url": url, "api_version": "2024-06-20",
+                 "description": "Hangar API: plan and VM quota" + (" (benchmark, test mode)" if test else ""),
+                 "enabled_events": ["checkout.session.completed", "customer.subscription.created",
+                                    "customer.subscription.updated", "customer.subscription.deleted"]})
+        out[pre + "WEBHOOK_SECRET"] = h["secret"]
+    if not portal:
+        cfg = call("POST", "/billing_portal/configurations", {
             "business_profile": {"headline": "Hangar: manage your subscription",
                                  "privacy_policy_url": f"{SITE_URL}/privacy", "terms_of_service_url": f"{SITE_URL}/terms"},
             "default_return_url": f"{SITE_URL}/billing",
             "features": {"customer_update": {"enabled": True, "allowed_updates": ["email", "address", "tax_id"]},
                          "invoice_history": {"enabled": True}, "payment_method_update": {"enabled": True},
                          "subscription_cancel": {"enabled": True, "mode": "at_period_end"}}})
-        out["STRIPE_PORTAL_CONFIG"] = cfg["id"]
+        out[pre + "PORTAL_CONFIG"] = cfg["id"]
     with open(env) as f:
         lines = [l for l in f.read().splitlines() if l.split("=", 1)[0] not in out]
     with open(env + ".tmp", "w") as f:
         f.write("\n".join(lines + [f"{k}={v}" for k, v in out.items()]) + "\n")
     os.chmod(env + ".tmp", 0o600)
     os.replace(env + ".tmp", env)
-    print("Stripe configuré :", ", ".join(k for k in out), "écrits dans", env)
-    print(f"Prix Pro {pro['id']}, pack {pack['id']}. Redémarrer hangar-api (sans VM en cours) pour les prendre en compte.")
+    print("Stripe" + (" (test mode)" if test else "") + " configured:", ", ".join(k for k in out), "written to", env)
+    print(f"Pro price {pro['id']}, pack {pack['id']}. Restart hangar-api (with no running VMs) to apply them.")
 
 
 def client_cli(argv):
-    p = argparse.ArgumentParser(prog="microvm_api.py client", description="Gestion des clients et clés API")
+    p = argparse.ArgumentParser(prog="microvm_api.py client", description="Manage clients and API keys")
     sub = p.add_subparsers(dest="cmd", required=True)
-    a = sub.add_parser("add", help="crée un client et affiche sa clé (une seule fois)")
+    a = sub.add_parser("add", help="creates a client and prints its key (only once)")
     a.add_argument("name")
-    a.add_argument("--max-vms", type=int, default=None, help=f"VM simultanées (défaut {DEFAULT_CLIENT_MAX_VMS})")
-    a.add_argument("--admin", action="store_true", help="voit et gère toutes les VM, sans quota par client")
+    a.add_argument("--max-vms", type=int, default=None, help=f"concurrent VMs (default {DEFAULT_CLIENT_MAX_VMS})")
+    a.add_argument("--admin", action="store_true", help="sees and manages all VMs, no per-client quota")
     sub.add_parser("list")
-    q = sub.add_parser("quota", help="change le quota de VM simultanées")
+    q = sub.add_parser("quota", help="changes the concurrent VM quota")
     q.add_argument("name")
     q.add_argument("max_vms", type=int)
-    for name, help_ in (("rotate", "remplace la clé (l'ancienne cesse de marcher)"), ("revoke", "désactive la clé")):
+    for name, help_ in (("rotate", "replaces the key (the old one stops working)"), ("revoke", "disables the key")):
         sub.add_parser(name, help=help_).add_argument("name")
+    sub.add_parser("bench-revoke", help="disables all benchmark accounts (free-bench-…) after a campaign")
     args = p.parse_args(argv)
     try:
         if args.cmd == "add":
             print(add_client(args.name, args.max_vms, args.admin))
         elif args.cmd == "list":
             for c in list_clients():
-                state = "révoqué" if c["revoked"] else "actif"
+                state = "revoked" if c["revoked"] else "active"
                 quota = "admin" if c["admin"] else f"{c['max_vms']} VM"
                 print(f"{c['name']:<24} {quota:<10} {state}")
         elif args.cmd == "quota":
@@ -2368,56 +2478,58 @@ def client_cli(argv):
             print(rotate_client_key(args.name))
         elif args.cmd == "revoke":
             revoke_client(args.name)
+        elif args.cmd == "bench-revoke":
+            print(f"{revoke_bench_clients()} benchmark account(s) disabled")
     except ValueError as e:
-        raise SystemExit(f"erreur : {e}") from None
+        raise SystemExit(f"error: {e}") from None
 
 
 def prepare_jailer_host():
-    """Vérifie le jailer et active le contrôleur cpu pour le cgroup parent des VM (idempotent)."""
+    """Checks the jailer and enables the cpu controller for the VMs' parent cgroup (idempotent)."""
     if not os.access(JAILER_BIN, os.X_OK):
-        raise SystemExit(f"MICROVM_JAILER=1 mais {JAILER_BIN} est absent (voir setup-host.sh)")
+        raise SystemExit(f"MICROVM_JAILER=1 but {JAILER_BIN} is missing (see setup-host.sh)")
     os.makedirs(JAILER_CHROOT_BASE, exist_ok=True)
     parent = f"{CGROUP_ROOT}/{JAILER_PARENT_CGROUP}"
     if not os.path.exists(f"{CGROUP_ROOT}/cgroup.controllers"):
-        raise SystemExit("cgroup v2 requis (Ubuntu 22.04+ : par défaut)")
+        raise SystemExit("cgroup v2 required (Ubuntu 22.04+: by default)")
     os.makedirs(parent, exist_ok=True)
     for d in (CGROUP_ROOT, parent):
         with open(f"{d}/cgroup.subtree_control", "w") as f:
             f.write("+cpu")
 
 
-CORE_PATTERN_OFF = "|/bin/false"    # le noyau donne l'image mémoire à un programme qui la jette
+CORE_PATTERN_OFF = "|/bin/false"    # the kernel hands the memory image to a program that discards it
 
 
 def no_process_dump():
-    """Rend ce processus non « dumpable » : aucun core dump, quel que soit le réglage de l'hôte. Les commandes
-    des clients traversent la mémoire de l'API ; elles ne doivent pas pouvoir finir dans un rapport de plantage."""
+    """Makes this process non-dumpable: no core dump, whatever the host setting. Client commands
+    pass through the API's memory; they must never end up in a crash report."""
     resource.setrlimit(resource.RLIMIT_CORE, (0, 0))
     try:
         ctypes.CDLL(None, use_errno=True).prctl(4, 0, 0, 0, 0)      # PR_SET_DUMPABLE = 4
     except (OSError, AttributeError):
-        pass    # hors Linux (tests)
+        pass    # outside Linux (tests)
 
 
 def check_zdr_host(swaps=f"{PROC_ROOT}/swaps", core_pattern=f"{PROC_ROOT}/sys/kernel/core_pattern"):
-    """Le swap de l'hôte pourrait recevoir la RAM des VM, en clair et hors de notre contrôle. De même pour un
-    collecteur de plantages (apport, systemd-coredump) : quand core_pattern désigne un programme, le noyau lui
-    envoie l'image mémoire même avec RLIMIT_CORE à 0."""
+    """The host's swap could receive VM RAM, in clear and out of our control. Same for a
+    crash collector (apport, systemd-coredump): when core_pattern points to a program, the kernel sends it
+    the memory image even with RLIMIT_CORE at 0."""
     pattern = _read(core_pattern).strip()
     if pattern.startswith("|") and pattern != CORE_PATTERN_OFF:
-        raise SystemExit(f"ZDR : l'hôte envoie les images mémoire des plantages à un programme ({pattern.split()[0]}). "
-                         "Relancer sudo ./setup-host.sh (désactive apport et règle kernel.core_pattern), "
-                         "ou lancer avec MICROVM_ZDR=0 en développement.")
+        raise SystemExit(f"ZDR: the host sends crash memory images to a program ({pattern.split()[0]}). "
+                         "Rerun sudo ./setup-host.sh (disables apport and sets kernel.core_pattern), "
+                         "or run with MICROVM_ZDR=0 in development.")
     with open(swaps) as f:
         active = [line.split()[0] for line in f.read().splitlines()[1:] if line.strip()]
     if active:
-        raise SystemExit(f"ZDR : swap actif sur l'hôte ({', '.join(active)}). Le désactiver : sudo swapoff -a "
-                         "(et le retirer de /etc/fstab), ou lancer avec MICROVM_ZDR=0 en développement.")
+        raise SystemExit(f"ZDR: swap active on the host ({', '.join(active)}). Disable it: sudo swapoff -a "
+                         "(and remove it from /etc/fstab), or run with MICROVM_ZDR=0 in development.")
 
 
 def cleanup_orphans():
-    """Efface tout ce qu'une exécution précédente de l'API a pu laisser : processus Firecracker, volumes
-    chiffrés, disques, taps, cgroups. Sans l'API qui les suivait, ces VM ne sont plus accessibles."""
+    """Erases anything a previous run of the API may have left: Firecracker processes, encrypted
+    volumes, disks, taps, cgroups. Without the API that tracked them, these VMs are no longer reachable."""
     killed = []
     for pid in (d for d in os.listdir(PROC_ROOT) if d.isdigit()):
         try:
@@ -2425,8 +2537,8 @@ def cleanup_orphans():
                 argv0 = f.read().split(b"\0")[0].decode(errors="replace")
             ours = argv0 in (FC_BIN, JAILER_BIN)
             if not ours and argv0 == "/" + os.path.basename(FC_BIN):
-                # Firecracker sous jailer : pivot_root dans son propre espace de montage, /proc/<pid>/root
-                # vaut « / » vu de l'hôte. Son cgroup, lui, le désigne sans ambiguïté.
+                # Firecracker under the jailer: pivot_root in its own mount namespace, so /proc/<pid>/root
+                # is "/" as seen from the host. Its cgroup, however, identifies it unambiguously.
                 with open(f"{PROC_ROOT}/{pid}/cgroup") as f:
                     ours = f"/{JAILER_PARENT_CGROUP}/" in f.read()
             if ours:
@@ -2434,7 +2546,7 @@ def cleanup_orphans():
                 killed.append(pid)
         except (OSError, ValueError):
             continue
-    end = time.monotonic() + 5   # tant qu'un processus vit, il tient son volume chiffré ouvert
+    end = time.monotonic() + 5   # as long as a process lives, it holds its encrypted volume open
     while any(os.path.exists(f"{PROC_ROOT}/{p}") for p in killed) and time.monotonic() < end:
         time.sleep(0.05)
     roots = (VMS_DIR + "/", JAILER_CHROOT_BASE + "/")
@@ -2474,7 +2586,7 @@ def cleanup_orphans():
                 except OSError:
                     pass
     if killed or leftovers:
-        print(f"Nettoyage au démarrage : {len(killed)} processus Firecracker arrêtés, {leftovers} restes effacés")
+        print(f"Startup cleanup: {len(killed)} Firecracker processes stopped, {leftovers} leftovers erased")
 
 
 def main(argv):
@@ -2482,48 +2594,48 @@ def main(argv):
         os.makedirs(os.path.dirname(DB_PATH), exist_ok=True)
         return client_cli(argv[1:])
     if os.geteuid() != 0:
-        raise SystemExit("À lancer en root (tap, nftables)")
-    if argv == ["billing", "setup"]:
-        return billing_setup()
+        raise SystemExit("Must run as root (tap, nftables)")
+    if argv in (["billing", "setup"], ["billing", "setup", "--test"]):
+        return billing_setup(test=argv[-1] == "--test")
     os.makedirs(VMS_DIR, exist_ok=True)
-    if argv[:1] == ["waitlist"]:    # inscrits à la liste d'attente ; « waitlist invite <email> [quota] » crée la clé
+    if argv[:1] == ["waitlist"]:    # waitlist entries; "waitlist invite <email> [quota]" creates the key
         os.makedirs(os.path.dirname(DB_PATH), exist_ok=True)
         if argv[1:2] == ["invite"] and len(argv) in (3, 4):
             try:
                 print(invite_waitlist(argv[2], int(argv[3]) if len(argv) == 4 else None))
             except (ValueError, ApiError) as e:
-                raise SystemExit(f"erreur : {e}") from None
+                raise SystemExit(f"error: {e}") from None
             return
         for w in list_waitlist():
-            state = f"invité ({w['client']})" if w["invited"] else "en attente"
+            state = f"invited ({w['client']})" if w["invited"] else "waiting"
             print(f"{time.strftime('%Y-%m-%d %H:%M', time.localtime(w['created']))}  {w['email']:<40} {w['plan'] or '':<10}"
                   f" {w['lang'] or '':<3} {state}  {w['company'] or ''}  {(w['usecase'] or '')[:80]}")
         return
-    if argv[:1] == ["cleanup"]:     # ménage seul (ExecStopPost du service) : rien ne survit à l'API
+    if argv[:1] == ["cleanup"]:     # cleanup only (the service's ExecStopPost): nothing outlives the API
         return cleanup_orphans()
     if ZDR:
         check_zdr_host()
         no_process_dump()
-        print("ZDR actif : volume chiffré à clé éphémère par VM, pas de swap, pas de core dump")
+        print("ZDR on: encrypted volume with an ephemeral key per VM, no swap, no core dump")
     cleanup_orphans()
     if JAILER:
         prepare_jailer_host()
-        print(f"Jailer actif : chroot {JAILER_CHROOT_BASE}, uid {JAILER_UID_BASE}+slot, "
-              f"cgroup {CGROUP_ROOT}/{JAILER_PARENT_CGROUP}, {DEFAULT_VCPUS} vCPU par défaut")
+        print(f"Jailer on: chroot {JAILER_CHROOT_BASE}, uid {JAILER_UID_BASE}+slot, "
+              f"cgroup {CGROUP_ROOT}/{JAILER_PARENT_CGROUP}, {DEFAULT_VCPUS} vCPU by default")
     if not any(not c["revoked"] for c in list_clients()):
-        print("ATTENTION : aucun client actif, toutes les requêtes seront refusées. "
-              "Créer une clé : python3 microvm_api.py client add <nom>")
+        print("WARNING: no active client, all requests will be refused. "
+              "Create a key: python3 microvm_api.py client add <name>")
     threading.Thread(target=reaper, daemon=True).start()
     host, port = LISTEN.rsplit(":", 1)
-    print(f"API micro VM sur http://{LISTEN}")
+    print(f"microVM API on http://{LISTEN}")
     server = ThreadingHTTPServer((host, int(port)), Handler)
-    server.daemon_threads = True    # une requête en cours ne retarde pas l'arrêt
+    server.daemon_threads = True    # an in-flight request does not delay shutdown
 
     def stop(*_):
         raise SystemExit(0)
 
-    # systemd envoie SIGTERM. Sous jailer, les Firecracker sont hors du cgroup du service : sans cet
-    # arrêt propre, ils survivraient à l'API avec leur volume déchiffré encore monté.
+    # systemd sends SIGTERM. Under the jailer, the Firecracker processes are outside the service's cgroup: without
+    # this clean shutdown, they would outlive the API with their decrypted volume still mounted.
     signal.signal(signal.SIGTERM, stop)
     try:
         server.serve_forever()
@@ -2532,8 +2644,8 @@ def main(argv):
     finally:
         server.server_close()
         n = destroy_all()
-        cleanup_orphans()           # VM encore en création au moment de l'arrêt
-        print(f"Arrêt : {n} VM détruites")
+        cleanup_orphans()           # VMs still being created at shutdown time
+        print(f"Shutdown: {n} VMs destroyed")
 
 
 if __name__ == "__main__":

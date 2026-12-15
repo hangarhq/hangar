@@ -1,4 +1,4 @@
-"""Reaper (hibernation auto, durée de vie max, processus mort) et comptage d'usage."""
+"""Reaper (auto-hibernation, max lifetime, dead process) and usage accounting."""
 import os
 import threading
 
@@ -69,7 +69,7 @@ def test_crashed_firecracker_is_destroyed(host, clock):
 
 def test_reaper_error_on_one_vm_does_not_stop_others(host, clock):
     a, b = api.create_vm(), api.create_vm()
-    host.fail_next["/vm"] = 1                         # la pause de la première VM échoue
+    host.fail_next["/vm"] = 1                         # pausing the first VM fails
     clock.advance(api.IDLE_PAUSE_S + 1)
     api.reap_once()
     states = sorted(api.VMS[i]["state"] for i in (a["id"], b["id"]))
@@ -78,14 +78,14 @@ def test_reaper_error_on_one_vm_does_not_stop_others(host, clock):
 
 def test_usage_counts_only_running_time(host, clock):
     vm = api.create_vm(mem_mib=2048)
-    clock.advance(100)                                # 100 s en marche
+    clock.advance(100)                                # 100 s running
     api.pause_vm(vm["id"])
-    clock.advance(50)                                 # pause : non compté
+    clock.advance(50)                                 # paused: not counted
     api.resume_vm(vm["id"])
     clock.advance(30)                                 # 30 s
     assert api.public(api.VMS[vm["id"]])["running_s"] == 130
     api.hibernate_vm(vm["id"])
-    clock.advance(200)                                # hibernée : non compté
+    clock.advance(200)                                # hibernated: not counted
     api.resume_vm(vm["id"])
     clock.advance(20)                                 # 20 s
     api.destroy_vm(vm["id"])
@@ -106,7 +106,7 @@ def test_usage_groups_by_client(host, clock):
 
 
 def test_destroy_all_bills_and_cleans_every_vm(host, clock):
-    # Arrêt du service : sous jailer, les Firecracker ne sont pas tués par systemd, c'est à l'API de le faire.
+    # Service shutdown: under the jailer, systemd does not kill the Firecracker processes, so the API must.
     a, b = api.create_vm(client="acme"), api.create_vm(client="acme")
     api.hibernate_vm(b["id"])
     clock.advance(3600)

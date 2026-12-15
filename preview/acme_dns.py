@@ -1,22 +1,22 @@
 #!/usr/bin/env python3
-"""Certificat générique *.vm.usehangar.ai (URL d'aperçu) par validation DNS-01, sans API de DNS ni clé stockée.
+"""Wildcard certificate for *.vm.usehangar.ai (preview URLs) via DNS-01 validation, with no DNS API and no stored key.
 
-Une fois, chez le registraire du domaine (zone usehangar.ai) :
+Once, at the domain registrar (zone usehangar.ai):
     *.vm                 A    57.128.22.34
     acme-ns              A    57.128.22.34
     _acme-challenge.vm   NS   acme-ns.usehangar.ai.
-Le nom du défi est ainsi délégué à ce serveur. Certbot (root) appelle ce script :
-    auth      ajoute la valeur du défi et démarre le serveur DNS ("serve") dans une unité systemd transitoire,
-    cleanup   retire la valeur et arrête le serveur quand il n'en reste plus,
-    deploy    copie le certificat pour Caddy et le recharge.
-Le serveur DNS ne tourne que pendant la validation (quelques secondes, 10 minutes au plus), ne répond qu'au nom
-du défi (REFUSED pour tout le reste) et seulement en UDP : il ne peut pas servir de relais d'amplification durable.
+The challenge name is thus delegated to this server. Certbot (as root) calls this script:
+    auth      adds the challenge value and starts the DNS server ("serve") in a transient systemd unit,
+    cleanup   removes the value and stops the server once none are left,
+    deploy    copies the certificate for Caddy and reloads it.
+The DNS server only runs during validation (a few seconds, 10 minutes at most), only answers for the challenge
+name (REFUSED for everything else) and only over UDP: it cannot serve as a lasting amplification relay.
 
     sudo certbot certonly --manual --preferred-challenges dns -d '*.vm.usehangar.ai' \\
       --manual-auth-hook '/usr/bin/python3 /home/ubuntu/vm-host/preview/acme_dns.py auth' \\
       --manual-cleanup-hook '/usr/bin/python3 /home/ubuntu/vm-host/preview/acme_dns.py cleanup' \\
       --deploy-hook '/usr/bin/python3 /home/ubuntu/vm-host/preview/acme_dns.py deploy'
-Le renouvellement (certbot.timer) réutilise ces crochets.
+Renewal (certbot.timer) reuses these hooks.
 """
 import os
 import shutil
@@ -50,7 +50,7 @@ def encode_name(name):
 
 
 def parse_query(pkt):
-    """-> (id, flags, qname en minuscules, qtype, octets de la question) ; ValueError si malformé."""
+    """-> (id, flags, lowercase qname, qtype, question bytes); ValueError if malformed."""
     if len(pkt) < 12:
         raise ValueError("short")
     qid, flags, qd = struct.unpack("!HHH", pkt[:6])
@@ -84,13 +84,13 @@ def _soa():
 
 
 def answer(pkt, values):
-    """Réponse DNS à une requête, ou None pour l'ignorer (paquet qui n'est pas une requête valide)."""
+    """DNS response to a query, or None to ignore it (packet that is not a valid query)."""
     try:
         qid, flags, name, qtype, question = parse_query(pkt)
     except ValueError:
         return None
     rd = flags & 0x0100
-    if (flags >> 11) & 0xF:                       # opcode autre que QUERY
+    if (flags >> 11) & 0xF:                       # opcode other than QUERY
         return struct.pack("!HHHHHH", qid, 0x8000 | rd | NOTIMP, 1, 0, 0, 0) + question
     if name != ZONE:
         return struct.pack("!HHHHHH", qid, 0x8000 | rd | REFUSED, 1, 0, 0, 0) + question
@@ -104,7 +104,7 @@ def answer(pkt, values):
     elif qtype == SOA:
         answers.append(_rr(SOA, _soa()))
     if not answers:
-        authority.append(_rr(SOA, _soa()))       # NODATA : rien à ce type, mais le nom existe
+        authority.append(_rr(SOA, _soa()))       # NODATA: nothing of this type, but the name exists
     head = struct.pack("!HHHHHH", qid, 0x8400 | rd | NOERROR, 1, len(answers), len(authority), 0)
     return head + question + b"".join(answers) + b"".join(authority)
 
@@ -120,7 +120,7 @@ def read_values():
 def serve():
     sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
     sock.bind((LISTEN, PORT))
-    print(f"acme-dns : {ZONE} sur {LISTEN}:{PORT}", flush=True)
+    print(f"acme-dns: {ZONE} on {LISTEN}:{PORT}", flush=True)
     while True:
         pkt, addr = sock.recvfrom(512)
         out = answer(pkt, read_values())
@@ -146,7 +146,7 @@ def auth():
     os.makedirs(STATE_DIR, mode=0o755, exist_ok=True)
     with open(STATE, "a") as f:
         f.write(value + "\n")
-    os.chmod(STATE, 0o644)                       # valeurs publiques par nature : elles sont servies par le DNS
+    os.chmod(STATE, 0o644)                       # public by nature: these values are served over DNS
     if subprocess.run(["systemctl", "is-active", "--quiet", UNIT]).returncode != 0:
         subprocess.run(["systemd-run", "--unit", UNIT, "--collect",
                         "-p", "DynamicUser=yes", "-p", "AmbientCapabilities=CAP_NET_BIND_SERVICE",
@@ -158,7 +158,7 @@ def auth():
         if _query_txt(value):
             return
         time.sleep(0.1)
-    raise SystemExit("acme-dns : le serveur DNS ne répond pas (port 53 bloqué ?)")
+    raise SystemExit("acme-dns: the DNS server is not answering (port 53 blocked?)")
 
 
 def cleanup():
@@ -191,4 +191,4 @@ def deploy():
 if __name__ == "__main__":
     cmd = sys.argv[1] if len(sys.argv) > 1 else ""
     {"serve": serve, "auth": auth, "cleanup": cleanup, "deploy": deploy}.get(
-        cmd, lambda: sys.exit("usage : acme_dns.py serve|auth|cleanup|deploy"))()
+        cmd, lambda: sys.exit("usage: acme_dns.py serve|auth|cleanup|deploy"))()

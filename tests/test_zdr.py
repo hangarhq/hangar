@@ -1,5 +1,5 @@
-"""Zéro rétention des données client : volume chiffré à clé éphémère, pas de swap, pas de core dump,
-pas de journalisation du contenu, nettoyage des orphelins au démarrage."""
+"""Zero retention of client data: encrypted volume with an ephemeral key, no swap, no core dump,
+no content logging, cleanup of orphans at startup."""
 import os
 import resource
 
@@ -19,7 +19,7 @@ def all_files(root):
     for d, _, files in os.walk(root):
         for f in files:
             path = os.path.join(d, f)
-            if os.path.isfile(path):          # pas les sockets
+            if os.path.isfile(path):          # not the sockets
                 yield path
 
 
@@ -31,7 +31,7 @@ def test_vm_lives_in_encrypted_volume(zdr):
     opens = [c for c in zdr.commands if c[:2] == ["cryptsetup", "open"]]
     assert opens == [["cryptsetup", "open", "--type", "plain", "--cipher", "aes-xts-plain64", "--key-size", "512",
                       "--key-file", "-", "--keyfile-size", "64", img, name]]
-    # Ordre : volume ouvert, formaté et monté AVANT que la moindre donnée de la VM soit écrite.
+    # Order: volume opened, formatted and mounted BEFORE any VM data is written.
     i_mount = zdr.commands.index(["mount", "-o", "nosuid,noatime", f"{api.DEV_MAPPER}/{name}", vdir])
     i_cp = next(i for i, c in enumerate(zdr.commands) if c[0] == "cp")
     assert zdr.commands.index(opens[0]) < i_mount < i_cp
@@ -39,8 +39,8 @@ def test_vm_lives_in_encrypted_volume(zdr):
             f"{api.DEV_MAPPER}/{name}"] in zdr.commands
     st = os.stat(img)
     assert st.st_mode & 0o777 == 0o600
-    assert st.st_size == 2 * 2**30 + 2 * 1024 * 2**20 + 256 * 2**20     # disque + 2 snapshots RAM + marge
-    assert st.st_blocks * 512 < 2**20                                   # fichier creux
+    assert st.st_size == 2 * 2**30 + 2 * 1024 * 2**20 + 256 * 2**20     # disk + 2 RAM snapshots + headroom
+    assert st.st_blocks * 512 < 2**20                                   # sparse file
     assert v["dir"] in zdr.mounts and name in zdr.mappings
 
 
@@ -48,11 +48,11 @@ def test_key_is_never_kept_or_written(zdr, server):  # noqa: F811
     vid = call(server, "POST", "/vms", {})[1]["id"]
     call(server, "POST", f"/vms/{vid}/hibernate")
     [(_, key)] = zdr.stdin_inputs
-    assert len(key) == 64 and len(set(key)) > 16                         # aléatoire
-    assert all(key.hex() not in " ".join(c) for c in zdr.commands)       # jamais en argument (visible dans ps)
+    assert len(key) == 64 and len(set(key)) > 16                         # random
+    assert all(key.hex() not in " ".join(c) for c in zdr.commands)       # never as an argument (visible in ps)
     v = api.VMS[vid]
-    assert not any(isinstance(x, bytes) and key in x for x in v.values())  # l'API ne la garde pas
-    for path in all_files(zdr.workdir):                                  # ni sur disque
+    assert not any(isinstance(x, bytes) and key in x for x in v.values())  # the API does not keep it
+    for path in all_files(zdr.workdir):                                  # nor on disk
         with open(path, "rb") as f:
             assert key not in f.read(), path
     assert "key" not in str(call(server, "GET", f"/vms/{vid}")[1]).lower()
@@ -66,7 +66,7 @@ def test_each_vm_gets_a_different_key(zdr):
 
 def test_destroy_closes_volume_and_deletes_it(zdr):
     vm = api.create_vm()
-    api.hibernate_vm(vm["id"])                                    # RAM sur disque, dans le volume
+    api.hibernate_vm(vm["id"])                                    # RAM on disk, inside the volume
     name, vdir = f"hangar-{vm['id']}", f"{api.VMS_DIR}/{vm['id']}"
     api.destroy_vm(vm["id"])
     i_umount = zdr.commands.index(["umount", vdir])
@@ -136,10 +136,10 @@ def test_commands_and_outputs_are_not_logged(zdr, server, capfd):  # noqa: F811
     vid = call(server, "POST", "/vms", {})[1]["id"]
     zdr.ssh_result = (0, "SECRET-SORTIE-CLIENT\n", "SECRET-ERREUR-CLIENT\n")
     r = call(server, "POST", f"/vms/{vid}/exec", {"cmd": "echo SECRET-COMMANDE-CLIENT"})[1]
-    assert r["stdout"] == "SECRET-SORTIE-CLIENT\n"                 # le client la reçoit…
+    assert r["stdout"] == "SECRET-SORTIE-CLIENT\n"                 # the client receives it…
     out, err = capfd.readouterr()
-    assert "POST /vms" in err                                       # …le journal HTTP existe…
-    for secret in ("SECRET-COMMANDE", "SECRET-SORTIE", "SECRET-ERREUR"):   # …mais sans le contenu
+    assert "POST /vms" in err                                       # …the HTTP log exists…
+    for secret in ("SECRET-COMMANDE", "SECRET-SORTIE", "SECRET-ERREUR"):   # …but without the content
         assert secret not in out and secret not in err
     with open(api.DB_PATH, "rb") as f:
         assert b"SECRET" not in f.read()
@@ -155,27 +155,27 @@ def test_swap_blocks_startup(tmp_path):
 
 
 def test_crash_collector_blocks_startup(tmp_path):
-    # Avec un core_pattern en « | programme », le noyau lui envoie l'image mémoire même si RLIMIT_CORE vaut 0.
+    # With a "| program" core_pattern, the kernel pipes the memory image to it even if RLIMIT_CORE is 0.
     swaps, pattern = tmp_path / "swaps", tmp_path / "core_pattern"
     swaps.write_text("Filename\tType\tSize\tUsed\tPriority\n")
     pattern.write_text("|/usr/share/apport/apport -p%p -s%s -c%c -- %E\n")
     with pytest.raises(SystemExit, match="apport"):
         api.check_zdr_host(str(swaps), str(pattern))
-    for ok in ("|/bin/false\n", "core\n"):          # jeté, ou fichier soumis à RLIMIT_CORE (0 pour nos processus)
+    for ok in ("|/bin/false\n", "core\n"):          # discarded, or a file subject to RLIMIT_CORE (0 for our processes)
         pattern.write_text(ok)
         api.check_zdr_host(str(swaps), str(pattern))
 
 
 def test_cleanup_orphans_after_crash(zdr, monkeypatch):
-    # Une VM tourne, puis l'API « plante » : son état en mémoire est perdu.
+    # A VM is running, then the API "crashes": its in-memory state is lost.
     vm = api.create_vm()
     api.hibernate_vm(vm["id"])
     api.VMS.clear()
     name = f"hangar-{vm['id']}"
-    # /proc simulé : un Firecracker direct, un Firecracker sous jailer, un processus sans rapport.
+    # Simulated /proc: a direct Firecracker, a jailed Firecracker, an unrelated process.
     proc = f"{zdr.workdir}/proc"
     os.makedirs(f"{api.JAILER_CHROOT_BASE}/firecracker/abc/root")
-    # Le Firecracker du jailer se reconnaît à son cgroup (/proc/<pid>/root vaut « / » après pivot_root).
+    # The jailed Firecracker is identified by its cgroup (/proc/<pid>/root is "/" after pivot_root).
     for pid, argv, cgroup in (("101", api.FC_BIN, "0::/system.slice/microvm-api.service"),
                               ("102", "/firecracker", "0::/microvm/abc"),
                               ("103", "/firecracker", "0::/user.slice/user-1000.slice"),
@@ -199,7 +199,7 @@ def test_cleanup_orphans_after_crash(zdr, monkeypatch):
 
     def kill(pid, sig):
         killed.append((pid, sig))
-        shutil.rmtree(f"{proc}/{pid}")          # le processus disparaît de /proc
+        shutil.rmtree(f"{proc}/{pid}")          # the process disappears from /proc
 
     monkeypatch.setattr(api.os, "kill", kill)
     real_run = zdr.run

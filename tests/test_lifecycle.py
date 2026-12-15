@@ -1,4 +1,4 @@
-"""Cycle de vie des micro VM : création, exec, pause, hibernation, reprise, destruction."""
+"""Micro VM lifecycle: creation, exec, pause, hibernation, resume, destruction."""
 import json
 import os
 import subprocess
@@ -19,7 +19,7 @@ def test_create_configures_host_and_boots(host):
     assert ["ip", "tuntap", "add", "dev", tap, "mode", "tap"] in host.commands
     assert ["ip", "addr", "add", "10.200.0.5/30", "dev", tap] in host.commands
     assert ["ip", "link", "set", tap, "up"] in host.commands
-    assert host.cmds("nft") == []                     # Internet coupé par défaut
+    assert host.cmds("nft") == []                     # Internet off by default
     with open(f"{vdir}/config.json") as f:
         cfg = json.load(f)
     assert cfg["machine-config"] == {"vcpu_count": 2, "mem_size_mib": 2048}
@@ -65,11 +65,11 @@ def test_failed_launch_releases_everything(host):
     with pytest.raises(subprocess.CalledProcessError):
         api.create_vm(internet=True)
     assert api.VMS == {} and api.PENDING == {}
-    assert os.listdir(api.VMS_DIR) == []              # dossier et disque effacés
+    assert os.listdir(api.VMS_DIR) == []              # directory and disk removed
     tap_del = [c for c in host.commands if c[:3] == ["ip", "link", "del"]]
-    assert len(tap_del) == 1                          # le tap créé est supprimé
+    assert len(tap_del) == 1                          # the created tap is deleted
     host.fail_cmd = None
-    assert api.create_vm()["ip"] == "10.200.0.6"      # le slot est libéré
+    assert api.create_vm()["ip"] == "10.200.0.6"      # the slot is released
 
 
 def test_boot_timeout_destroys_vm_without_billing(host):
@@ -77,7 +77,7 @@ def test_boot_timeout_destroys_vm_without_billing(host):
     with pytest.raises(RuntimeError, match="did not boot"):
         api.create_vm()
     assert api.VMS == {}
-    assert host.procs[0].poll() is not None           # Firecracker tué
+    assert host.procs[0].poll() is not None           # Firecracker killed
     assert os.listdir(api.VMS_DIR) == []
     assert api.usage() == []
 
@@ -89,7 +89,7 @@ def test_exec_runs_ssh_with_host_key(host):
     ssh = host.cmds("ssh")[0]
     assert ssh[ssh.index("-i") + 1] == api.SSH_KEY
     assert ssh[-2] == f"root@{vm['ip']}"
-    # La commande tourne dans le groupe borné des commandes du client, protégée par des guillemets.
+    # The command runs in the client's bounded command group, quoted.
     import shlex
     assert ssh[-1].startswith("exec systemd-run --quiet --scope --slice=hangar-agent.slice ")
     assert shlex.split(ssh[-1])[-3:] == ["bash", "-c", "python3 -c 'print(42)'"]
@@ -103,7 +103,7 @@ def test_exec_reports_vm_that_no_longer_answers(host):
         api.exec_vm(vm["id"], "true")
     assert e.value.status == 503
     assert api.public(api.get_vm(vm["id"]))["responsive"] is False
-    host.ssh_result = (255, "", "mon script a fini avec 255")      # code 255 venu de la commande elle-même
+    host.ssh_result = (255, "", "mon script a fini avec 255")      # exit code 255 from the command itself
     assert api.exec_vm(vm["id"], "exit 255")["exit_code"] == 255
     assert api.public(api.get_vm(vm["id"]))["responsive"] is True
 
@@ -114,7 +114,7 @@ def test_internet_can_be_toggled_on_a_live_vm(host):
     assert api.set_internet(vm["id"], True)["internet"] is True
     assert ["nft", "add", "element", "inet", "microvm", "allowed_ifaces", "{", tap, "}"] in host.cmds("nft")
     n = len(host.cmds("nft"))
-    api.set_internet(vm["id"], True)                               # déjà ouvert : rien à faire
+    api.set_internet(vm["id"], True)                               # already open: nothing to do
     assert len(host.cmds("nft")) == n
     assert api.set_internet(vm["id"], False)["internet"] is False
     assert host.cmds("nft")[-1][:2] == ["nft", "delete"]
@@ -135,7 +135,7 @@ def test_pause_and_resume(host):
     fc = host.fcs()[0]
     assert api.pause_vm(vm["id"])["state"] == "paused"
     assert fc.state == "Paused"
-    assert api.pause_vm(vm["id"])["state"] == "paused"   # idempotent, pas de second appel
+    assert api.pause_vm(vm["id"])["state"] == "paused"   # idempotent, no second call
     assert [c for c in fc.calls if c[1] == "/vm"] == [("PATCH", "/vm", {"state": "Paused"})]
     assert api.resume_vm(vm["id"])["state"] == "running"
     assert fc.state == "Running"
@@ -153,7 +153,7 @@ def test_hibernate_snapshots_and_frees_process(host):
     proc = host.procs[0]
     out = api.hibernate_vm(vm["id"])
     assert out["state"] == "hibernated"
-    assert proc.poll() is not None                    # RAM rendue : processus arrêté
+    assert proc.poll() is not None                    # RAM released: process stopped
     snap = [c for c in proc.fc.calls if c[1] == "/snapshot/create"][0][2]
     assert snap["snapshot_type"] == "Full"
     assert os.path.exists(snap["snapshot_path"]) and os.path.exists(snap["mem_file_path"])
@@ -163,7 +163,7 @@ def test_hibernate_snapshots_and_frees_process(host):
 def test_resume_from_hibernation_restores_snapshot(host):
     vm = api.create_vm()
     api.hibernate_vm(vm["id"])
-    assert os.path.exists(api.VMS[vm["id"]]["api_sock"])      # socket périmé laissé par le kill
+    assert os.path.exists(api.VMS[vm["id"]]["api_sock"])      # stale socket left behind by the kill
     out = api.resume_vm(vm["id"])
     assert out["state"] == "running" and isinstance(out["restore_ms"], int)
     vdir = f"{api.VMS_DIR}/{vm['id']}"
@@ -183,13 +183,13 @@ def test_exec_on_hibernated_vm_restores_it(host):
 
 
 def test_second_hibernation_does_not_overwrite_mapped_memory(host):
-    # Bug corrigé : la 2e hibernation réécrivait vm.mem, encore projeté par le Firecracker restauré.
+    # Fixed bug: the 2nd hibernation rewrote vm.mem, still mapped by the restored Firecracker.
     vm = api.create_vm()
     api.hibernate_vm(vm["id"])
     api.resume_vm(vm["id"])
     assert api.hibernate_vm(vm["id"])["state"] == "hibernated"
     files = sorted(f for f in os.listdir(f"{api.VMS_DIR}/{vm['id']}") if f.startswith("vm"))
-    assert files == ["vm2.mem", "vm2.snap"]           # l'ancienne génération est effacée
+    assert files == ["vm2.mem", "vm2.snap"]           # the previous generation is removed
     assert api.resume_vm(vm["id"])["state"] == "running"
 
 
@@ -199,9 +199,9 @@ def test_failed_restore_kills_process_and_stays_hibernated(host):
     host.fail_next["/snapshot/load"] = 1
     with pytest.raises(RuntimeError, match="snapshot/load"):
         api.resume_vm(vm["id"])
-    assert host.procs[1].poll() is not None           # pas de Firecracker orphelin
+    assert host.procs[1].poll() is not None           # no orphaned Firecracker
     assert api.VMS[vm["id"]]["state"] == "hibernated"
-    assert api.resume_vm(vm["id"])["state"] == "running"   # nouvel essai possible
+    assert api.resume_vm(vm["id"])["state"] == "running"   # retry is possible
 
 
 def test_failed_snapshot_leaves_vm_paused(host):
@@ -241,7 +241,7 @@ def test_operations_on_destroyed_vm_are_404(host):
         with pytest.raises(api.ApiError) as e:
             fn(vm["id"])
         assert e.value.status == 404
-    with pytest.raises(api.ApiError) as e:   # objet encore référencé par un thread en retard
+    with pytest.raises(api.ApiError) as e:   # object still referenced by a late thread
         api._require(vm_obj, "running")
     assert e.value.status == 404
 
