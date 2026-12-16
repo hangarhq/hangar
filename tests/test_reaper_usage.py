@@ -114,3 +114,20 @@ def test_destroy_all_bills_and_cleans_every_vm(host, clock):
     assert api.VMS == {} and all(p.returncode is not None for p in host.procs)
     assert os.listdir(api.VMS_DIR) == []
     assert api.usage("acme")[0]["vms"] == 2 and api.usage("acme")[0]["vm_hours"] == 1.0
+
+
+def test_usage_row_survives_a_busy_database(host, monkeypatch):
+    real, calls = api.db, []
+
+    def flaky():
+        calls.append(1)
+        if len(calls) < 3:
+            raise api.sqlite3.OperationalError("database is locked")
+        return real()
+    monkeypatch.setattr(api, "db", flaky)
+    monkeypatch.setattr(api.time, "sleep", lambda s: None)
+    api.record_usage(("v-busy", "test", 512, 1, 1.0, 2.0, 1.0, "base"))
+    monkeypatch.setattr(api, "db", real)
+    con = api.db()
+    assert con.execute("SELECT client FROM usage WHERE vm = 'v-busy'").fetchone() == ("test",) and len(calls) == 3
+    con.close()

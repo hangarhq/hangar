@@ -82,6 +82,7 @@ Python standard library only.
 """
 import argparse
 import calendar
+import collections
 import ctypes
 import email.message
 import hashlib
@@ -99,6 +100,7 @@ import shutil
 import signal
 import smtplib
 import socket
+import stat
 import sqlite3
 import ssl
 import subprocess
@@ -132,7 +134,11 @@ PREVIEW_TOKEN_LEN = 12           # a-z0-9: 62 bits, impossible to guess
 MAX_VMS = int(os.environ.get("MAX_VMS", 100))
 MAX_MEM_MIB = int(os.environ.get("MAX_MEM_MIB", 8192))
 MAX_VCPUS = int(os.environ.get("MAX_VCPUS", 4))
-BOOT_TIMEOUT_S = float(os.environ.get("BOOT_TIMEOUT_S", 15))
+BOOT_TIMEOUT_S = float(os.environ.get("BOOT_TIMEOUT_S", 30))
+# Each launch writes the whole base image into its own encrypted volume. Run a few at a time: a burst of
+# creations then queues (slower) instead of all fighting for the disk until some miss BOOT_TIMEOUT_S.
+LAUNCH_CONCURRENCY = int(os.environ.get("LAUNCH_CONCURRENCY", 4))
+_LAUNCH_SLOTS = threading.BoundedSemaphore(LAUNCH_CONCURRENCY)
 MAX_BODY_BYTES = 1 << 20        # request body: 1 MiB
 HTTP_TIMEOUT_S = 30             # a client that stops sending does not hold a thread forever
 JAILER = os.environ.get("MICROVM_JAILER", "").lower() in ("1", "true", "yes", "on")
@@ -144,6 +150,10 @@ CGROUP_ROOT = "/sys/fs/cgroup"
 ZDR = os.environ.get("MICROVM_ZDR", "1").lower() not in ("0", "false", "no", "off")
 CRYPT_DIR = f"{WORKDIR}/crypt"     # backing files of encrypted volumes (unreadable without the key)
 CRYPT_PREFIX = "hangar-"           # volume names in /dev/mapper
+SNAP_PREFIX = "hangarcow-"         # copy-on-write disks in /dev/mapper (not "hangar-": those are volumes)
+# Encrypted VMs start from the base image shared read-only, with their writes in a copy-on-write layer kept in
+# their encrypted volume, instead of a full copy of the image at each launch (1 s and 1.2 GB of disk per VM).
+SHARED_BASE = os.environ.get("MICROVM_SHARED_BASE", "1").lower() not in ("0", "false", "no", "off")
 PROC_ROOT = "/proc"
 DEV_MAPPER = "/dev/mapper"
 CPU_PERIOD_US = 100000
@@ -226,8 +236,14 @@ def wait_ssh(ip, timeout=None):
     return False
 
 
+_WAL_SET = []
+
+
 def db():
-    con = sqlite3.connect(DB_PATH, timeout=10)
+    con = sqlite3.connect(DB_PATH, timeout=30)      # a burst of VM launches saturates the disk
+    if not _WAL_SET:
+        con.execute("PRAGMA journal_mode=WAL")     # readers (dashboard, quotas) no longer block writers
+        _WAL_SET.append(True)
     con.execute("CREATE TABLE IF NOT EXISTS usage (vm TEXT, client TEXT, mem_mib INT, vcpus INT,"
                 " started REAL, ended REAL, running_s REAL)")
     con.execute("CREATE TABLE IF NOT EXISTS clients (name TEXT PRIMARY KEY, key_sha256 TEXT UNIQUE NOT NULL,"
@@ -820,7 +836,8 @@ def create_vm(mem_mib=1024, vcpus=1, internet=False, client="default", max_vms=N
           "lock": threading.RLock(), "busy": 0, "jailed": jailed, "jail_dir": jail_dir,
           "uid": JAILER_UID_BASE + slot if jailed else None, "zdr": ZDR, "image": image}
     try:
-        _launch(vm)
+        with _LAUNCH_SLOTS:
+            _launch(vm)
     except BaseException:
         # Nothing may leak if the launch fails: slot, tap, nft rule, directory.
         _teardown(vm)
@@ -860,8 +877,12 @@ def _launch(vm):
     if vm["zdr"]:
         _open_encrypted_volume(vm)
     rootfs = f"{vm['dir']}/rootfs.ext4"
-    # Copy-on-write copy if the filesystem allows it (XFS, btrfs), otherwise a full copy.
-    sh("cp", "--reflink=auto", "--sparse=always", image_path(vm.get("image", "base")), rootfs)
+    img = image_path(vm.get("image", "base"))
+    if vm["zdr"] and SHARED_BASE:
+        _attach_overlay(vm, img, rootfs)
+    else:
+        # Copy-on-write copy if the filesystem allows it (XFS, btrfs), otherwise a full copy.
+        sh("cp", "--reflink=auto", "--sparse=always", img, rootfs)
     kernel = KERNEL
     if vm["jailed"]:
         # Everything Firecracker reads must be in the chroot. Kernel as a hard link (read-only, shared),
@@ -895,6 +916,61 @@ def _launch(vm):
     with open(f"{vm['dir']}/config.json", "w") as f:
         json.dump(config, f)
     _spawn(vm, ["--api-sock", fc_path(vm, vm["api_sock"]), "--config-file", fc_path(vm, f"{vm['dir']}/config.json")])
+
+
+_BASE_LOOPS = {}       # image path -> ((inode, mtime), read-only loop device shared by every VM on it)
+_BASE_LOCK = threading.Lock()
+
+
+def _losetup(*args):
+    return subprocess.run(["losetup", "--find", "--show", *args], check=True, capture_output=True,
+                          text=True).stdout.strip()
+
+
+def _base_loop(img):
+    st = os.stat(img)
+    key = (st.st_ino, st.st_mtime_ns)
+    with _BASE_LOCK:
+        cur = _BASE_LOOPS.get(img)
+        if cur is None or cur[0] != key:
+            # A rebuilt image gets a new device; the old one stays for the VMs still running on it.
+            _BASE_LOOPS[img] = (key, _losetup("--read-only", img))
+        return _BASE_LOOPS[img][1]
+
+
+def _make_block_node(path, dev):
+    """Device node of the VM's disk inside its directory (the jailer's chroot sees nothing else)."""
+    os.mknod(path, 0o600 | stat.S_IFBLK, os.stat(dev).st_rdev)
+
+
+def _attach_overlay(vm, img, rootfs):
+    """The VM's disk: the base image, shared and read-only, under a copy-on-write layer whose file lives in the
+    VM's encrypted volume. Nothing is copied at launch; what the VM writes is encrypted like the rest of it.
+    The base image holds no client data."""
+    base = _base_loop(img)
+    size = os.path.getsize(img)
+    cow = f"{vm['dir']}/cow.img"
+    fd = os.open(cow, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
+    try:
+        os.ftruncate(fd, size)        # sparse: holds only the blocks the VM writes, at most the whole image
+    finally:
+        os.close(fd)
+    vm["cow_loop"] = _losetup(cow)
+    name = f"{SNAP_PREFIX}{vm['id']}"
+    sh("dmsetup", "create", name, "--table", f"0 {size // 512} snapshot {base} {vm['cow_loop']} N 16")
+    vm["snap_name"] = name
+    _make_block_node(rootfs, f"{DEV_MAPPER}/{name}")
+
+
+def _detach_overlay(vm):
+    if vm.get("snap_name"):
+        r = subprocess.run(["dmsetup", "remove", "--retry", vm["snap_name"]], capture_output=True)
+        if r.returncode != 0:
+            print("copy-on-write disk not removed:", vm["snap_name"], r.stderr[-200:])
+        vm["snap_name"] = None
+    if vm.get("cow_loop"):
+        subprocess.run(["losetup", "-d", vm["cow_loop"]], capture_output=True)
+        vm["cow_loop"] = None
 
 
 def _open_encrypted_volume(vm):
@@ -994,6 +1070,7 @@ def _teardown(vm):
             subprocess.run(["nft", "delete", "element", "inet", "microvm", "allowed_ifaces",
                             "{", vm["tap"], "}"], capture_output=True)
         subprocess.run(["ip", "link", "del", vm["tap"]], capture_output=True)
+    _detach_overlay(vm)           # its layer file lives in the encrypted volume: release it first
     _close_encrypted_volume(vm)   # before the rmtree: otherwise we would erase a still-open volume file by file
     shutil.rmtree(vm["jail_dir"] or vm["dir"], ignore_errors=True)  # erases the session disk
     if vm["jailed"]:
@@ -1320,12 +1397,8 @@ def destroy_vm(vm_id):
         vm["state"] = "destroyed"
         _teardown(vm)
     if booted:   # a VM that never booted is not billed
-        con = db()
-        con.execute("INSERT INTO usage (vm, client, mem_mib, vcpus, started, ended, running_s, image)"
-                    " VALUES (?,?,?,?,?,?,?,?)", (vm_id, vm["client"], vm["mem_mib"], vm["vcpus"], vm["created"],
-                                                 clock(), vm["running_s"], vm.get("image", "base")))
-        con.commit()
-        con.close()
+        record_usage((vm_id, vm["client"], vm["mem_mib"], vm["vcpus"], vm["created"], clock(), vm["running_s"],
+                      vm.get("image", "base")))
     return True
 
 
@@ -1405,6 +1478,25 @@ def public(vm):
     running = clock() - vm["resumed_at"] if vm["state"] == "running" else 0
     out["running_s"] = round(vm["running_s"] + running, 1)
     return out
+
+
+def record_usage(row, attempts=10):
+    """Billing row of a destroyed VM. The VM is already gone: retry rather than lose the hours to a busy database."""
+    for i in range(attempts):
+        try:
+            con = db()
+            try:
+                con.execute("INSERT INTO usage (vm, client, mem_mib, vcpus, started, ended, running_s, image)"
+                            " VALUES (?,?,?,?,?,?,?,?)", row)
+                con.commit()
+                return
+            finally:
+                con.close()
+        except sqlite3.OperationalError:
+            if i == attempts - 1:
+                print("usage NOT recorded, database busy:", row)
+                return
+            time.sleep(1 + i)
 
 
 def usage(client=None):
@@ -1834,6 +1926,24 @@ def _vm_resources(vm):
     return {"rss_mib": rss, "cpu_usec": cpu}
 
 
+HISTORY_PERIOD_S = 10
+HISTORY = collections.deque(maxlen=24 * 3600 // HISTORY_PERIOD_S)     # (time, RAM used MiB, CPU %, VMs), 24 h
+
+
+def sample_history():
+    """Host RAM and CPU every HISTORY_PERIOD_S for the dashboard charts, in memory only (lost on restart)."""
+    prev = None
+    while True:
+        h = host_stats()
+        cpu = None
+        if prev and h["cpu_total_ticks"] is not None and h["cpu_total_ticks"] > prev[0]:
+            cpu = round(100 * (1 - (h["cpu_idle_ticks"] - prev[1]) / (h["cpu_total_ticks"] - prev[0])), 1)
+        prev = (h["cpu_total_ticks"], h["cpu_idle_ticks"])
+        used = h["mem_total_mib"] - h["mem_available_mib"] if h["mem_total_mib"] is not None else None
+        HISTORY.append((round(time.time()), used, cpu, len(VMS)))
+        time.sleep(HISTORY_PERIOD_S)
+
+
 def host_stats():
     mem = {}
     for line in _read(f"{PROC_ROOT}/meminfo").splitlines():
@@ -1886,7 +1996,7 @@ def admin_stats():
             "limits": {"max_vms": MAX_VMS, "idle_s": IDLE_PAUSE_S, "lifetime_s": MAX_LIFETIME_S,
                        "free_hours_month": SIGNUP_HOURS_MONTH},
             "jailer": JAILER, "zdr": ZDR, "vms": sorted(vms, key=lambda v: v["created"]), "clients": clients,
-            "analytics": analytics}
+            "analytics": analytics, "history": list(HISTORY)}
 
 
 ANALYTICS_DAYS = 30
@@ -2809,6 +2919,12 @@ def check_zdr_host(swaps=f"{PROC_ROOT}/swaps", core_pattern=f"{PROC_ROOT}/sys/ke
                          "(and remove it from /etc/fstab), or run with MICROVM_ZDR=0 in development.")
 
 
+class ApiServer(ThreadingHTTPServer):
+    # Python's default listen backlog is 5: a client opening 90 connections at once (one per VM it starts) saw
+    # most of them reset by the kernel before the server could accept them.
+    request_queue_size = int(os.environ.get("LISTEN_BACKLOG", 512))
+
+
 def cleanup_orphans():
     """Erases anything a previous run of the API may have left: Firecracker processes, encrypted
     volumes, disks, taps, cgroups. Without the API that tracked them, these VMs are no longer reachable."""
@@ -2831,6 +2947,17 @@ def cleanup_orphans():
     end = time.monotonic() + 5   # as long as a process lives, it holds its encrypted volume open
     while any(os.path.exists(f"{PROC_ROOT}/{p}") for p in killed) and time.monotonic() < end:
         time.sleep(0.05)
+    if os.path.isdir(DEV_MAPPER):    # copy-on-write disks hold loop devices on files in the volumes
+        for name in os.listdir(DEV_MAPPER):
+            if name.startswith(SNAP_PREFIX):
+                subprocess.run(["dmsetup", "remove", "--retry", name], capture_output=True)
+    ours = (VMS_DIR + "/", JAILER_CHROOT_BASE + "/", os.path.dirname(BASE_ROOTFS) + "/")
+    r = subprocess.run(["losetup", "-n", "-l", "-O", "NAME,BACK-FILE"], capture_output=True, text=True)
+    for line in (r.stdout or "").splitlines():
+        parts = line.split(None, 1)
+        if len(parts) == 2 and parts[1].strip().startswith(ours):
+            subprocess.run(["losetup", "-d", parts[0]], capture_output=True)
+    _BASE_LOOPS.clear()
     roots = (VMS_DIR + "/", JAILER_CHROOT_BASE + "/")
     try:
         with open(f"{PROC_ROOT}/self/mounts") as f:
@@ -2908,9 +3035,10 @@ def main(argv):
         print("WARNING: no active client, all requests will be refused. "
               "Create a key: python3 microvm_api.py client add <name>")
     threading.Thread(target=reaper, daemon=True).start()
+    threading.Thread(target=sample_history, daemon=True).start()
     host, port = LISTEN.rsplit(":", 1)
     print(f"microVM API on http://{LISTEN}")
-    server = ThreadingHTTPServer((host, int(port)), Handler)
+    server = ApiServer((host, int(port)), Handler)
     server.daemon_threads = True    # an in-flight request does not delay shutdown
 
     def stop(*_):

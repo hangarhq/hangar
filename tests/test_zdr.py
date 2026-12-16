@@ -33,8 +33,13 @@ def test_vm_lives_in_encrypted_volume(zdr):
                       "--key-file", "-", "--keyfile-size", "64", img, name]]
     # Order: volume opened, formatted and mounted BEFORE any VM data is written.
     i_mount = zdr.commands.index(["mount", "-o", "nosuid,noatime", f"{api.DEV_MAPPER}/{name}", vdir])
-    i_cp = next(i for i, c in enumerate(zdr.commands) if c[0] == "cp")
-    assert zdr.commands.index(opens[0]) < i_mount < i_cp
+    # The disk is the shared base image under a copy-on-write layer whose file is IN the encrypted volume.
+    i_snap = next(i for i, c in enumerate(zdr.commands) if c[:2] == ["dmsetup", "create"])
+    assert zdr.commands.index(opens[0]) < i_mount < i_snap
+    assert not any(c[0] == "cp" for c in zdr.commands)                   # nothing copied at launch
+    layers = {f: ro for f, ro in zdr.loops.values()}
+    assert layers == {api.BASE_ROOTFS: True, f"{vdir}/cow.img": False}
+    assert zdr.snaps == {f"hangarcow-{vm['id']}": next(c for c in zdr.commands if c[:2] == ["dmsetup", "create"])[-1]}
     assert ["mkfs.ext4", "-q", "-m", "0", "-E", "nodiscard,lazy_itable_init=1,lazy_journal_init=1",
             f"{api.DEV_MAPPER}/{name}"] in zdr.commands
     st = os.stat(img)
@@ -190,6 +195,7 @@ def test_cleanup_orphans_after_crash(zdr, monkeypatch):
         f.write(f"/dev/md3 / ext4 rw 0 0\n/dev/mapper/{name} {api.VMS_DIR}/{vm['id']} ext4 rw 0 0\n")
     os.makedirs(api.DEV_MAPPER)
     open(f"{api.DEV_MAPPER}/{name}", "w").close()
+    open(f"{api.DEV_MAPPER}/hangarcow-{vm['id']}", "w").close()
     open(f"{api.DEV_MAPPER}/control", "w").close()
     cg = f"{api.CGROUP_ROOT}/{api.JAILER_PARENT_CGROUP}/abc"
     os.makedirs(cg)
@@ -215,9 +221,31 @@ def test_cleanup_orphans_after_crash(zdr, monkeypatch):
     assert ["umount", "-l", f"{api.VMS_DIR}/{vm['id']}"] in zdr.commands
     assert ["cryptsetup", "close", name] in zdr.commands
     assert ["cryptsetup", "close", "control"] not in zdr.commands
+    assert ["dmsetup", "remove", "--retry", f"hangarcow-{vm['id']}"] in zdr.commands
+    assert zdr.loops == {}                                               # base and layer loops detached
     assert ["ip", "link", "del", f"fc-{vm['id']}"] in zdr.commands
     assert ["ip", "link", "del", "enp1s0f0"] not in zdr.commands
     assert ["nft", "flush", "set", "inet", "microvm", "allowed_ifaces"] in zdr.commands
     assert os.listdir(api.CRYPT_DIR) == [] and os.listdir(api.VMS_DIR) == []
     assert os.listdir(f"{api.JAILER_CHROOT_BASE}/firecracker") == []
     assert not os.path.exists(cg)
+
+
+
+def test_base_image_is_shared_and_layers_go_away_with_the_vm(zdr):
+    a, b = api.create_vm(), api.create_vm()
+    bases = [d for d, (f, ro) in zdr.loops.items() if ro]
+    assert len(bases) == 1 and len(zdr.snaps) == 2                      # one read-only base for both VMs
+    vdir = f"{api.VMS_DIR}/{a['id']}"
+    api.destroy_vm(a["id"])
+    i_remove = zdr.commands.index(["dmsetup", "remove", "--retry", f"hangarcow-{a['id']}"])
+    assert i_remove < zdr.commands.index(["umount", vdir])                # layer released before the volume closes
+    assert len(zdr.snaps) == 1 and sum(not ro for _, ro in zdr.loops.values()) == 1
+    api.destroy_vm(b["id"])
+    assert zdr.snaps == {} and [ro for _, ro in zdr.loops.values()] == [True]   # the base stays for the next VM
+
+
+def test_shared_base_off_copies_the_image(zdr, monkeypatch):
+    monkeypatch.setattr(api, "SHARED_BASE", False)
+    api.create_vm()
+    assert any(c[0] == "cp" for c in zdr.commands) and zdr.snaps == {} and zdr.loops == {}

@@ -233,7 +233,7 @@
         <div class="card"><h2>Server RAM used (GB)</h2><div class="chart" id="cRam"></div></div>
         <div class="card"><h2>Server CPU (%)</h2><div class="chart" id="cCpu"></div></div>
       </div>
-      <div class="hint">History since this page was opened (last 30 minutes at most).</div>
+      <div class="hint" id="histHint">Last 24 hours, one point every 10 seconds. The history restarts when the API restarts.</div>
       <section class="card"><h2>Micro VM</h2><div class="scroll"><table>
         <thead><tr><th>VM</th><th>Customer</th><th>Image</th><th>State</th><th>RAM used / allocated (MB)</th><th class="num" title="100% = one full core">CPU</th>
           <th class="num">vCPU</th><th>Internet</th><th class="num">Age</th><th class="num">Idle for</th>
@@ -312,8 +312,10 @@ function render(d) {
   meter($("mDisk"), h.disk_total_gb ? 100 * h.disk_used_gb / h.disk_total_gb : 0);
   $("nDisk").textContent = h.disk_total_gb ? nf(h.disk_total_gb - h.disk_used_gb, 0) + " GB free" : "";
 
+  // History kept by the server (every 10 s, 24 h): a reload no longer erases it. Live point appended.
+  hist.length = 0;
+  for (const [t, ram, cpu] of d.history || []) hist.push({ t, ramGb: gb(ram), cpuPct: cpu });
   hist.push({ t: now, ramGb: gb(used), cpuPct });
-  if (hist.length > HISTORY) hist.shift();
   drawInfraCharts(d);
 
   // VM table

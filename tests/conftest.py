@@ -169,6 +169,8 @@ class FakeHost:
         self.jailer_runs = []
         self.stdin_inputs = []      # (argv start, bytes received on stdin): encrypted volume keys
         self.mappings = {}          # open dm-crypt volumes: name -> backing file
+        self.loops = {}             # loop devices: /dev/loopN -> (backing file, read-only)
+        self.snaps = {}             # copy-on-write disks: name -> dm table
         self.mounts = set()
         self.cgroups = {}           # cgroup directory -> values written by the jailer
 
@@ -200,6 +202,19 @@ class FakeHost:
             self.mappings[args[-1]] = args[-2]
         if args[:2] == ["cryptsetup", "close"]:
             self.mappings.pop(args[2], None)
+        if args[0] == "losetup" and "--show" in args:
+            dev = f"/dev/loop{len(self.loops) + len(self.commands)}"
+            self.loops[dev] = (args[-1], "--read-only" in args)
+            return subprocess.CompletedProcess(args, 0, dev + "\n" if text else (dev + "\n").encode(), "" if text else b"")
+        if args[:2] == ["losetup", "-d"]:
+            self.loops.pop(args[2], None)
+        if args[:2] == ["losetup", "-n"]:
+            out = "".join(f"{d} {f}\n" for d, (f, _) in self.loops.items())
+            return subprocess.CompletedProcess(args, 0, out if text else out.encode(), "" if text else b"")
+        if args[:2] == ["dmsetup", "create"]:
+            self.snaps[args[2]] = args[-1]
+        if args[:2] == ["dmsetup", "remove"]:
+            self.snaps.pop(args[-1], None)
         if args[0] == "mount":
             self.mounts.add(args[-1])
         if args[0] == "umount":
@@ -309,6 +324,8 @@ def host(monkeypatch, clock):
     monkeypatch.setattr(api, "DEV_MAPPER", f"{workdir}/mapper")
     monkeypatch.setattr(api, "JAILER_CHROOT_BASE", f"{workdir}/jail")
     monkeypatch.setattr(api, "CGROUP_ROOT", f"{workdir}/cgroup")
+    monkeypatch.setattr(api, "_make_block_node", lambda path, dev: open(path, "w").write(dev))   # no mknod as a user
+    api._BASE_LOOPS.clear()
     os.makedirs(f"{workdir}/vms")
     os.makedirs(f"{workdir}/images")
     with open(api.KERNEL, "wb") as f:
