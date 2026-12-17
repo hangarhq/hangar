@@ -212,9 +212,31 @@ def test_billing_link_mails_a_token_that_opens_checkout_and_portal(server, strip
     assert s == 404 and "no subscription" in out["error"]
 
 
-def test_billing_link_answers_the_same_for_an_unknown_address(server, stripe, mails):
+def test_billing_link_for_an_unknown_address_sends_the_signup_link_then_the_new_key_pays(server, stripe, mails, monkeypatch):
+    monkeypatch.setattr(api, "SIGNUP_OPEN", True)
+    s, out, _ = post(server, "/billing/link", {"email": "Nobody@example.org", "lang": "fr"}, {})
+    assert s == 200 and out == {"ok": True}                                  # same answer as for a known address
+    assert len(mails) == 1 and mails[0][0] == "nobody@example.org"
+    assert "https://usehangar.ai/fr/key?plan=pro#t=" in mails[0][2] and "/billing#t=" not in mails[0][2]
+    s, out, _ = post(server, "/signup/confirm", {"token": _token(mails[0])}, {})
+    assert s == 200 and out["key"].startswith("mvm_")
+    s, pay, _ = post(server, "/billing/checkout", {"packs": 0}, {"Authorization": f"Bearer {out['key']}"})
+    assert s == 200 and pay == {"url": "https://checkout.stripe.test/s"}     # what the key page does next
+    assert stripe[0][2]["customer_email"] == "nobody@example.org"
+
+
+def test_billing_link_for_an_unknown_address_stays_silent_when_signups_are_closed(server, stripe, mails, monkeypatch):
+    monkeypatch.setattr(api, "SIGNUP_OPEN", False)
     s, out, _ = post(server, "/billing/link", {"email": "nobody@example.org"}, {})
     assert s == 200 and out == {"ok": True} and mails == []
+
+
+def test_signup_asked_for_pro_marks_the_link(server, stripe, mails, monkeypatch):
+    monkeypatch.setattr(api, "SIGNUP_OPEN", True)
+    assert post(server, "/signup", {"email": "pro@example.org", "plan": "pro"}, {})[0] == 200
+    assert "https://usehangar.ai/key?plan=pro#t=" in mails[0][2]
+    assert post(server, "/signup", {"email": "free@example.org", "plan": "free"}, {})[0] == 200
+    assert "https://usehangar.ai/key#t=" in mails[1][2]
 
 
 def test_billing_link_is_limited_per_account_and_expires(server, stripe, free_key, mails, monkeypatch):

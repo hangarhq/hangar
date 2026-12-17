@@ -535,8 +535,11 @@ def bench_signup(column, secret):
     return bool(row) and is_bench_email(row[0])
 
 
-def request_signup(email_addr, lang="", agent=False):
+def request_signup(email_addr, lang="", agent=False, plan=""):
     """Sends the confirmation link. The response is the same whether or not the address already has an account.
+
+    plan="pro": the visitor asked for Pro. The link opens the key page with ?plan=pro, which offers the payment
+    right after the key is created, so paying takes one email and not two.
 
     agent=True: sign-up driven by an agent. It receives a poll_token and polls /signup/poll;
     when the human clicks the link in the email, the key is handed to the agent (only once), not to the browser.
@@ -564,7 +567,7 @@ def request_signup(email_addr, lang="", agent=False):
                         (_hash_key(token), email_addr, lang, now, _hash_key(poll) if poll else None))
             subject, text, title, body, button, note = SIGNUP_MAIL
             # Token in the fragment: it reaches neither the site's server nor its logs.
-            link = f"{SITE_URL}{'/fr' if lang == 'fr' else ''}/key#t={token}"
+            link = f"{SITE_URL}{'/fr' if lang == 'fr' else ''}/key{'?plan=pro' if plan == 'pro' else ''}#t={token}"
             text = text.format(link=link)
     send_mail(email_addr, subject, text, mail_html(title, body, button, link, note))
     return poll
@@ -1712,7 +1715,10 @@ BILLING_MAIL = ("Your Hangar billing link",
 
 def request_billing_link(email_addr, lang=""):
     """Emails a link to the billing page of the account tied to this address: nobody has to paste their key
-    into a web page. The response is the same whether the address has an account or not."""
+    into a web page. The response is the same whether the address has an account or not.
+
+    An address with no account gets the sign-up link instead, marked plan=pro: the key page then offers the
+    payment. Before, such a visitor was told to check their inbox and never received anything."""
     if not billing_enabled() or not SMTP_HOST:
         raise ApiError(503, "payments are not open yet")
     email_addr = _check_email(email_addr)
@@ -1720,12 +1726,22 @@ def request_billing_link(email_addr, lang=""):
     with db() as con:
         con.execute("DELETE FROM billing_links WHERE created < ?", (now - BILLING_LINK_TTL_S,))
         client = _email_client(con, email_addr)
-        if not client or con.execute("SELECT 1 FROM clients WHERE name = ? AND revoked IS NULL", (client,)).fetchone() is None:
+        if client and con.execute("SELECT 1 FROM clients WHERE name = ? AND revoked IS NULL", (client,)).fetchone() is None:
             return
-        if con.execute("SELECT COUNT(*) FROM billing_links WHERE client = ?", (client,)).fetchone()[0] >= BILLING_LINKS_PER_CLIENT_HOUR:
+        token = None
+        if not client:
+            pass
+        elif con.execute("SELECT COUNT(*) FROM billing_links WHERE client = ?", (client,)).fetchone()[0] >= BILLING_LINKS_PER_CLIENT_HOUR:
             return
-        token = secrets.token_urlsafe(32)
-        con.execute("INSERT INTO billing_links VALUES (?,?,?)", (_hash_key(token), client, now))
+        else:
+            token = secrets.token_urlsafe(32)
+            con.execute("INSERT INTO billing_links VALUES (?,?,?)", (_hash_key(token), client, now))
+    if token is None:                       # no account yet: sign-up link first, outside the transaction above
+        try:
+            request_signup(email_addr, lang, plan="pro")
+        except ApiError:                    # sign-ups closed or no free slot: same silent response as before
+            pass
+        return
     subject, text, title, body, button, note = BILLING_MAIL
     link = f"{_billing_page(lang)}#t={token}"       # token in the fragment: it never reaches the site's server
     send_mail(email_addr, subject, text.format(link=link), mail_html(title, body, button, link, note))
@@ -2427,7 +2443,7 @@ class Handler(BaseHTTPRequestHandler):
                 raise ApiError(429, "too many requests, try again later")
             agent = b.get("agent") is True
             if not b.get("website"):          # invisible honeypot field: only bots fill it in
-                poll = request_signup(b.get("email"), b.get("lang"), agent)
+                poll = request_signup(b.get("email"), b.get("lang"), agent, b.get("plan"))
             else:
                 poll = _new_poll_token(time.time()) if agent else None
             if not agent:
